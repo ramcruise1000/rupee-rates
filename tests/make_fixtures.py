@@ -1,6 +1,7 @@
 """Creates fake API responses in tests/fixtures so you can test build.py offline.
    python tests/make_fixtures.py && REMIT_FIXTURE_DIR=tests/fixtures python build.py"""
 import json, os, random, time
+from datetime import datetime, timedelta, timezone
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "fixtures"); os.makedirs(out, exist_ok=True)
 random.seed(7)
@@ -45,4 +46,41 @@ w("yahoo_nifty-50_weekly.json", series(15000, .022, n=260, step=7 * 86400, end=d
 w("yahoo_india-vix_weekly.json", series(15, .08, n=260, drift=0, step=7 * 86400, end=daily["india-vix"]))
 w("yahoo_nifty-50_monthly.json", series(9000, .045, n=120, drift=.008, step=30 * 86400, end=daily["nifty-50"]))
 w("yahoo_india-vix_monthly.json", series(16, .12, n=120, drift=0, step=30 * 86400, end=daily["india-vix"]))
+IST = timedelta(hours=5, minutes=30)
+def intraday(start, vol, days, step_min, end):
+    """Market-hours bars (9:15 IST start, 25 x 15-min or 7 x hourly per session) on the last `days` weekdays."""
+    d = (datetime.now(timezone.utc) + IST).date()
+    sessions = []
+    while len(sessions) < days:
+        if d.weekday() < 5: sessions.append(d)
+        d -= timedelta(days=1)
+    sessions.reverse()
+    t, cl, v = [], [], start
+    for day in sessions:
+        for i in range(25 if step_min == 15 else 7):
+            ist = datetime(day.year, day.month, day.day, 9, 15) + timedelta(minutes=step_min * i)
+            t.append(int((ist - IST).replace(tzinfo=timezone.utc).timestamp()))
+            v *= 1 + random.gauss(0, vol); cl.append(v)
+    k = end / cl[-1]
+    return {"chart": {"result": [{"timestamp": t, "indicators": {"quote": [{"close": [round(c * k, 2) for c in cl]}]}}]}}
+random.seed(23)
+w("yahoo_nifty-50_15min.json", intraday(18000, .0012, 20, 15, daily["nifty-50"]))
+w("yahoo_india-vix_15min.json", intraday(15, .006, 20, 15, daily["india-vix"]))
+w("yahoo_nifty-50_hourly.json", intraday(18000, .0028, 60, 60, daily["nifty-50"]))
+w("yahoo_india-vix_hourly.json", intraday(15, .014, 60, 60, daily["india-vix"]))
+
+# ---- global assets: daily (with meta), hourly, weekly, monthly, all ending at the same level
+random.seed(31)
+GA = {"sp500-futures": (5800, .009), "nasdaq-futures": (20500, .012), "dow-futures": (43000, .008),
+      "gold": (2650, .008), "silver": (31, .015), "brent-crude": (74, .016), "wti-crude": (70, .017),
+      "bitcoin": (97000, .03), "ethereum": (3600, .035), "ftse-100": (8200, .007), "dax": (19800, .009),
+      "nikkei-225": (39000, .011), "hang-seng": (20000, .013)}
+for slug, (lvl, vol) in GA.items():
+    d = series(lvl, vol)
+    d["chart"]["result"][0]["meta"].update({"gmtoffset": 0, "regularMarketTime": d["chart"]["result"][0]["timestamp"][-1]})
+    end = [c for c in d["chart"]["result"][0]["indicators"]["quote"][0]["close"] if c][-1]
+    w(f"yahoo_{slug}.json", d)
+    w(f"yahoo_{slug}_hourly.json", series(lvl, vol / 4, n=700, step=3600, end=end))
+    w(f"yahoo_{slug}_weekly.json", series(lvl * .6, vol * 2.2, n=260, step=7 * 86400, end=end))
+    w(f"yahoo_{slug}_monthly.json", series(lvl * .3, vol * 4.5, n=120, step=30 * 86400, end=end))
 print("fixtures written to", out)
