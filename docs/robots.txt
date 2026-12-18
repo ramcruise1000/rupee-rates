@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ramcruise1000.github.io/rupee-rates/sitemap.xml
