@@ -20,9 +20,21 @@ index levels (market hours only) and the mood scores without a reload. Exchange 
 Fear & Greed score update once a day. Do not schedule it faster than every 10 minutes (GitHub Pages
 allows about 10 builds an hour).
 
+Market mood time frames: 15-minute, hourly, daily, weekly and monthly (list them in `config.json` >
+`mood_timeframes`). The 15-minute and hourly scores use intraday bars, update only during market hours
+(9:15 to 15:30 IST, Monday to Friday) and hold their last value outside them.
+
 Switch a data source off in `config.json` > `modules` (for example `"indian_markets": false`).
 
 Offline test: `python tests/make_fixtures.py && REMIT_FIXTURE_DIR=tests/fixtures python build.py`
 
 Files: `build.py` (engine), `config.json` (all settings), `data/` (history and last-good caches),
 `docs/` (generated site, do not edit), `.github/workflows/daily.yml` (schedule).
+
+## Global markets (US futures, gold, silver, Brent, world indices, BTC/ETH)
+Module `global_markets` (default on, no config change needed). Each asset gets a page `/<slug>-today/` with a live
+price, a live session chart and our own mood score on hourly, daily, weekly and monthly views; `/global-markets/` lists
+them all. Gold, silver and oil show a trend-strength reading (Very Weak to Very Strong), not fear/greed.
+Change the list by adding `"global_assets"` to config.json (same fields as DEFAULT_GLOBAL_ASSETS in build.py).
+Data is the unofficial Yahoo Finance feed: delayed, may be blocked from GitHub servers, and the scores are our own
+untested calibration. Futures prices are front-month contracts; charts can jump when contracts roll.
