@@ -23,10 +23,10 @@ th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;
 .cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
 .note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
 input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
-svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
 </style><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the JPY to INR rate today?", "acceptedAnswer": {"@type": "Answer", "text": "As of 18 Dec 2026, 1 Japanese Yen (JPY) is about 0.5719 Indian rupees (INR)."}}, {"@type": "Question", "name": "How much is 1,000 JPY in rupees?", "acceptedAnswer": {"@type": "Answer", "text": "At today's reference rate, 1,000 JPY is about 571.87 INR."}}, {"@type": "Question", "name": "Is this the rate I will get when I send money?", "acceptedAnswer": {"@type": "Answer", "text": "No. This is a mid-market reference rate. Banks and transfer services usually apply their own rate and fees, so compare the final rupee amount before you send."}}]}</script></head><body>
-<header><a class="brand" href="/rupee-rates/">RemitRate India</a><nav><a href="/rupee-rates/markets/">Markets</a><a href="/rupee-rates/india-market-mood/">Mood</a><a href="/rupee-rates/crypto/">Crypto</a><a href="/rupee-rates/#rates">Rates</a><a href="/rupee-rates/about/">About</a><a href="/rupee-rates/privacy/">Privacy</a></nav></header>
-<div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> prices updated <span id="live-t"></span>. Crypto and Indian index prices refresh automatically; exchange rates update daily.</div>
+<header><a class="brand" href="/rupee-rates/">RemitRate India</a><nav><a href="/rupee-rates/markets/">Markets</a><a href="/rupee-rates/india-market-mood/">Mood</a><a href="/rupee-rates/global-markets/">Global</a><a href="/rupee-rates/crypto/">Crypto</a><a href="/rupee-rates/#rates">Rates</a><a href="/rupee-rates/about/">About</a><a href="/rupee-rates/privacy/">Privacy</a></nav></header>
+<div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> prices updated <span id="live-t"></span>. Crypto, global and Indian market prices refresh automatically; exchange rates update daily.</div>
 <main><h1>JPY to INR: Japanese Yen to Indian Rupee rate today</h1>
 <div class="card"><div class="mut">1 JPY equals</div><div class="big">&#8377;0.5719</div><p><span class="down">-0.13%</span> vs previous day</p><p>Over the last 60 recorded days, 1 JPY ranged from &#8377;0.5678 to &#8377;0.6118, averaging &#8377;0.5923. Today's rate is below that average.</p><div class="mut">Updated 18 Dec 2026</div></div>
 <div class="card"><label>Convert <input id="amt" type="number" min="0" value="1000" step="any"> JPY &rarr; <strong id="out"></strong></label></div>
@@ -42,7 +42,7 @@ a.addEventListener('input',f);f();})();</script>
 <footer><p>Some links on this site are affiliate links. If you use them we may earn a commission at no extra cost to you. Exchange rates shown are mid-market reference rates, not an offer; the rate and fees a provider gives you will differ.</p><p>This site is not a SEBI-registered investment adviser or research analyst. Nothing here is a recommendation to buy or sell. Index levels are end-of-day or delayed and may contain errors; verify on the exchange before acting. Crypto is unregulated in India and carries high risk, including tax and TDS obligations.</p>
 <p>&copy; 2026 RemitRate India. Data refreshed 18 Dec 2026.</p></footer><script>
 (function(){
-var els=document.querySelectorAll('[data-l],[data-gauge]');
+var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart]');
 if(!els.length)return;
 var SRC="/rupee-rates/live.json";
 function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
@@ -55,6 +55,7 @@ function fmt(f,v){
  if(f==='chg')return (v>=0?'+':'-')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  if(f==='pct')return (v>=0?'+':'')+v.toFixed(2)+'%';
  if(f==='n0')return String(Math.round(v));
+ if(f==='num')return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  return String(v);
 }
 function get(d,k){
@@ -63,6 +64,9 @@ function get(d,k){
   if(p[2]==='inr')return d.usd_inr?r.usd*d.usd_inr:null;return r[p[2]];}
  if(p[0]==='i'){r=d.idx&&d.idx[p[1]];return r?r[p[2]]:null;}
  if(p[0]==='m'){r=d.mood&&d.mood[p[1]];return r?r[p[2]]:null;}
+ if(p[0]==='g'){r=d.gl&&d.gl[p[1]];return r?r[p[2]]:null;}
+ if(p[0]==='q'){r=d.gm&&d.gm[p[1]]&&d.gm[p[1]][p[2]];return r?r[p[3]]:null;}
+ if(p[0]==='s'){return d.series?d.series[p[1]]:null;}
  return null;
 }
 function gauge(svg,score){
@@ -73,8 +77,21 @@ function gauge(svg,score){
  var a=svg.getAttribute('aria-label')||'';
  svg.setAttribute('aria-label',a.replace(/\d+ out of 100/,Math.round(score)+' out of 100'));
 }
+function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function tm(t){return new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});}
+function draw(svg,s){
+ var v=s&&s.v;if(!v||v.length<2)return;
+ var W=760,H=220,P=28,lo=Math.min.apply(null,v),hi=Math.max.apply(null,v),sp=(hi-lo)||1,pts=[];
+ for(var i=0;i<v.length;i++){pts.push((P+i*(W-2*P)/(v.length-1)).toFixed(1)+','+(H-P-(v[i]-lo)/sp*(H-2*P)).toFixed(1));}
+ var q=function(c){return svg.querySelector(c);};
+ q('.lp').setAttribute('points',pts.join(' '));q('.lh').textContent='High '+nm(hi);q('.ll').textContent='Low '+nm(lo);
+ q('.lt').textContent=tm(s.t0)+' to '+tm(s.t1)+' IST';
+ var c=svg.closest('.lc');if(c)c.hidden=false;
+}
 function apply(d){
  els.forEach(function(el){
+  var lc=el.getAttribute('data-lchart');
+  if(lc){draw(el,get(d,lc));return;}
   var g=el.getAttribute('data-gauge');
   if(g){var s=get(d,g+'|score');if(s!=null)gauge(el,s);return;}
   var v=get(d,el.getAttribute('data-l'));
