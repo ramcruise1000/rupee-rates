@@ -1,0 +1,768 @@
+#!/usr/bin/env python3
+"""
+RemitRate India - self-updating static site generator (v2).
+
+Modules (each can be switched off in config.json > modules):
+  currency        INR exchange rates         open.er-api.com (+ Frankfurter backfill)
+  crypto          prices + Fear & Greed      CoinPaprika, alternative.me
+  indian_markets  index levels + own mood    Yahoo Finance chart endpoint (unofficial)
+
+Runs daily on GitHub Actions, writes the site to docs/. Standard library only.
+If a source fails, the last good copy (data/cache_*.json) is used and labelled.
+
+Offline test:  python tests/make_fixtures.py && REMIT_FIXTURE_DIR=tests/fixtures python build.py
+"""
+import html
+import json
+import os
+import shutil
+import sys
+import urllib.request
+from datetime import datetime, timezone, timedelta
+from urllib.parse import urlparse, quote
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+CONFIG = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
+OUT = os.path.join(ROOT, "docs")
+DATA = os.path.join(ROOT, "data")
+FIX = os.environ.get("REMIT_FIXTURE_DIR")
+
+SITE = CONFIG["site_name"]
+BASE_URL = CONFIG["base_url"].rstrip("/")
+BASE_PATH = urlparse(BASE_URL).path.rstrip("/")
+CURS = CONFIG["currencies"]
+MODS = CONFIG.get("modules", {})
+ADSENSE = CONFIG.get("adsense_client", "").strip()
+UA = {"User-Agent": "Mozilla/5.0 (compatible; remitrate-builder/2.0)"}
+
+
+# ================================================================ helpers
+def esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def http_json(url, timeout=30):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def fixture(name):
+    p = os.path.join(FIX, name)
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+
+
+def cache_get(name):
+    p = os.path.join(DATA, f"cache_{name}.json")
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+
+
+def cache_put(name, obj):
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, f"cache_{name}.json"), "w", encoding="utf-8") as f:
+        json.dump(obj, f, separators=(",", ":"))
+
+
+def indian(n, dec=2):
+    s = f"{abs(n):.{dec}f}"
+    whole, _, frac = s.partition(".")
+    if len(whole) > 3:
+        head, tail = whole[:-3], whole[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            parts.insert(0, head)
+        whole = ",".join(parts + [tail])
+    return ("-" if n < 0 else "") + whole + ("." + frac if dec else "")
+
+
+def fmt_rate(v):
+    return f"{v:,.2f}" if v >= 100 else (f"{v:,.3f}" if v >= 10 else f"{v:,.4f}")
+
+
+def fmt_usd(v):
+    return f"{v:,.2f}" if v >= 1 else f"{v:.6f}".rstrip("0").rstrip(".")
+
+
+def fmt_inr(v):
+    return indian(v, 2) if v >= 1 else f"{v:.4f}"
+
+
+def pct_html(p):
+    if p is None:
+        return ""
+    return f'<span class="{"up" if p >= 0 else "down"}">{p:+.2f}%</span>'
+
+
+def url(path):
+    return f"{BASE_PATH}/{path}".replace("//", "/") if path else f"{BASE_PATH}/"
+
+
+def abs_url(path):
+    return f"{BASE_URL}/{path}" if path else f"{BASE_URL}/"
+
+
+def pair_slug(code):
+    return f"{code.lower()}-to-inr"
+
+
+def send_slug(c):
+    return f"send-money-from-{c['slug']}-to-india"
+
+
+def clip(x, lo=0.0, hi=100.0):
+    return max(lo, min(hi, x))
+
+
+# ================================================================ fetchers
+def inr_per_unit(usd_rates):
+    inr = usd_rates["INR"]
+    return {c["code"]: round(inr / usd_rates[c["code"]], 6)
+            for c in CURS if usd_rates.get(c["code"])}
+
+
+def load_history():
+    p = os.path.join(DATA, "history.json")
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
+
+
+def save_history(h):
+    days = sorted(h)[-CONFIG.get("history_days_to_keep", 400):]
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, "history.json"), "w", encoding="utf-8") as f:
+        json.dump({d: h[d] for d in days}, f, separators=(",", ":"), sort_keys=True)
+
+
+def fetch_fx():
+    d = fixture("fx.json") if FIX else http_json("https://open.er-api.com/v6/latest/USD")
+    if d.get("result") != "success":
+        raise RuntimeError("fx API did not return success")
+    ts = d.get("time_last_update_unix")
+    stamp = datetime.fromtimestamp(ts, timezone.utc) if ts else datetime.now(timezone.utc)
+    return inr_per_unit(d["rates"]), stamp
+
+
+def backfill_fx(history):
+    days = int(CONFIG.get("backfill_days", 0))
+    if history or FIX or days <= 0:
+        return
+    end = datetime.now(timezone.utc).date()
+    syms = ",".join(sorted({c["code"] for c in CURS if c["code"] != "USD"} | {"INR"}))
+    try:
+        d = http_json(f"https://api.frankfurter.dev/v1/{end - timedelta(days=days)}..{end}"
+                      f"?base=USD&symbols={syms}", timeout=40)
+    except Exception as e:
+        print("fx backfill skipped:", e)
+        return
+    for day, rates in d.get("rates", {}).items():
+        rates = dict(rates, USD=1.0)
+        if "INR" in rates:
+            history[day] = inr_per_unit(rates)
+
+
+def fetch_crypto():
+    n = int(CONFIG.get("crypto_top_n", 15))
+    d = fixture("crypto.json") if FIX else http_json("https://api.coinpaprika.com/v1/tickers?quotes=USD", 60)
+    coins = []
+    for t in sorted(d, key=lambda x: x.get("rank") or 10 ** 9):
+        q = (t.get("quotes") or {}).get("USD") or {}
+        if not t.get("rank") or q.get("price") is None:
+            continue
+        coins.append({"id": t["id"], "name": t["name"], "symbol": t["symbol"], "rank": t["rank"],
+                      "usd": q["price"], "ch24": q.get("percent_change_24h"),
+                      "ch7d": q.get("percent_change_7d"), "mcap": q.get("market_cap")})
+        if len(coins) >= n:
+            break
+    return coins
+
+
+def fetch_fng():
+    d = fixture("fng.json") if FIX else http_json("https://api.alternative.me/fng/?limit=30")
+    rows = []
+    for r in d["data"]:
+        day = datetime.fromtimestamp(int(r["timestamp"]), timezone.utc).date().isoformat()
+        rows.append({"d": day, "v": int(r["value"]), "c": r["value_classification"]})
+    rows.sort(key=lambda r: r["d"])
+    return rows
+
+
+def fetch_yahoo(sym, slug):
+    if FIX:
+        d = fixture(f"yahoo_{slug}.json")
+    else:
+        d = http_json("https://query1.finance.yahoo.com/v8/finance/chart/"
+                      f"{quote(sym)}?range=1y&interval=1d", 30)
+    res = d["chart"]["result"][0]
+    ist = timedelta(hours=5, minutes=30)
+    pts = []
+    for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]):
+        if c is not None:
+            pts.append([(datetime.fromtimestamp(t, timezone.utc) + ist).date().isoformat(), round(c, 2)])
+    if len(pts) < 30:
+        raise RuntimeError(f"too few points for {sym}")
+    return pts
+
+
+# ================================================================ analytics
+def mean(xs):
+    return sum(xs) / len(xs)
+
+
+def stdev(xs):
+    m = mean(xs)
+    return (sum((x - m) ** 2 for x in xs) / len(xs)) ** 0.5
+
+
+def index_metrics(pts):
+    closes = [p[1] for p in pts]
+    last, prev = closes[-1], closes[-2]
+    m = {"last": last, "prev": prev, "chg": last - prev, "pct": (last - prev) / prev * 100,
+         "hi": max(closes[-252:]), "lo": min(closes[-252:]), "date": pts[-1][0]}
+    if len(closes) >= 50:
+        m["ma50"] = mean(closes[-50:])
+    if len(closes) >= 200:
+        m["ma200"] = mean(closes[-200:])
+    if len(closes) >= 22:
+        m["ret1m"] = (last / closes[-22] - 1) * 100
+    m["ret1y"] = (last / closes[0] - 1) * 100
+    return m
+
+
+def mood_at(nifty, vix):
+    """Our own India Market Mood from Nifty closes and India VIX closes (both lists of floats,
+    oldest first). Returns (score, components) or None. NOT Tickertape's MMI."""
+    if len(nifty) < 60:
+        return None
+    last = nifty[-1]
+    comps = {}
+    ma50 = mean(nifty[-50:])
+    comps["Momentum (Nifty vs 50-day average)"] = clip(50 + 10 * (last / ma50 - 1) * 100)
+    lo, hi = min(nifty[-252:]), max(nifty[-252:])
+    comps["Price strength (position in 52-week range)"] = clip((last - lo) / (hi - lo) * 100) if hi > lo else 50
+    comps["Short-term return (last 5 sessions)"] = clip(50 + 15 * (last / nifty[-6] - 1) * 100)
+    if vix and len(vix) >= 45:
+        w = vix[-45:]
+        sd = stdev(w) or 1
+        comps["Volatility (India VIX vs 45-day norm, inverted)"] = clip(50 - 25 * (vix[-1] - mean(w)) / sd)
+    return mean(list(comps.values())), comps
+
+
+def mood_label(s):
+    return ("Extreme Fear" if s < 20 else "Fear" if s < 40 else "Neutral" if s < 60
+            else "Greed" if s < 80 else "Extreme Greed")
+
+
+def build_mood(markets):
+    n, v = markets.get("nifty-50"), markets.get("india-vix")
+    if not n:
+        return None
+    nd = [p[0] for p in n["pts"]]
+    nc = [p[1] for p in n["pts"]]
+    vmap = {p[0]: p[1] for p in v["pts"]} if v else {}
+    vdates = sorted(vmap)
+    hist = []
+    for i in range(max(60, len(nc) - 90), len(nc)):
+        vv = [vmap[d] for d in vdates if d <= nd[i]]
+        r = mood_at(nc[:i + 1], vv)
+        if r:
+            hist.append((nd[i], round(r[0], 1)))
+    last = mood_at(nc, [vmap[d] for d in vdates if d <= nd[-1]])
+    if not last:
+        return None
+    return {"score": round(last[0], 1), "label": mood_label(last[0]), "comps": last[1],
+            "hist": hist, "date": nd[-1]}
+
+
+# ================================================================ html building blocks
+CSS = """
+:root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
+header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
+nav a{margin-left:14px;font-size:.95rem}
+h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;margin:1.6em 0 .4em}
+.big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.grid a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;background:var(--card)}
+.cta{background:var(--acc2);border:1px solid var(--acc);border-radius:12px;padding:14px;margin:14px 0}
+.cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
+.note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
+input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
+svg.chart,svg.gauge{width:100%;height:auto}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+"""
+
+DISC_AFF = ("Some links on this site are affiliate links. If you use them we may earn a commission "
+            "at no extra cost to you.")
+DISC_MARKET = ("This site is not a SEBI-registered investment adviser or research analyst. Nothing here is a "
+               "recommendation to buy or sell. Index levels are end-of-day or delayed and may contain errors; "
+               "verify on the exchange before acting. Crypto is unregulated in India and carries high risk, "
+               "including tax and TDS obligations.")
+DISC_RATE = ("Exchange rates shown are mid-market reference rates, not an offer; the rate and fees a provider "
+             "gives you will differ.")
+
+
+def page(title, desc, path, body, today, jsonld=None):
+    ads = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={esc(ADSENSE)}" '
+           f'crossorigin="anonymous"></script>') if ADSENSE else ""
+    ld = f'<script type="application/ld+json">{json.dumps(jsonld)}</script>' if jsonld else ""
+    nav = [("Markets", "markets/"), ("Mood", "india-market-mood/"), ("Crypto", "crypto/"), ("Rates", "#rates")]
+    navh = "".join(f'<a href="{url("") + n[1] if n[1].startswith("#") else url(n[1])}">{n[0]}</a>'
+                   for n in nav if (n[0] != "Markets" and n[0] != "Mood") or MODS.get("indian_markets", True))
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{esc(title)}</title><meta name="description" content="{esc(desc)}">
+<link rel="canonical" href="{esc(abs_url(path))}">
+<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
+<style>{CSS}</style>{ads}{ld}</head><body>
+<header><a class="brand" href="{url('')}">{esc(SITE)}</a><nav>{navh}<a href="{url('about/')}">About</a><a href="{url('privacy/')}">Privacy</a></nav></header>
+<main>{body}</main>
+<footer><p>{esc(DISC_AFF)} {esc(DISC_RATE)}</p><p>{esc(DISC_MARKET)}</p>
+<p>&copy; {datetime.now(timezone.utc).year} {esc(SITE)}. Data refreshed {esc(today)}.</p></footer></body></html>"""
+
+
+def line_chart(pts, label, fmt=lambda v: f"{v:,.2f}"):
+    if len(pts) < 2:
+        return '<p class="mut">The chart fills in automatically as daily data is collected.</p>'
+    W, H, P = 760, 220, 28
+    vals = [v for _, v in pts]
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1
+    xs = [P + i * (W - 2 * P) / (len(pts) - 1) for i in range(len(pts))]
+    ys = [H - P - (v - lo) / span * (H - 2 * P) for v in vals]
+    poly = " ".join(f"{x:.1f},{y:.1f}" for x, y in zip(xs, ys))
+    return (f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="{esc(label)}">'
+            f'<polyline fill="none" stroke="currentColor" stroke-width="2" points="{poly}" style="color:var(--acc)"/>'
+            f'<text x="{P}" y="14" font-size="12" fill="currentColor">High {esc(fmt(hi))}</text>'
+            f'<text x="{P}" y="{H - 6}" font-size="12" fill="currentColor">Low {esc(fmt(lo))}</text>'
+            f'<text x="{W - P}" y="{H - 6}" font-size="12" text-anchor="end" fill="currentColor">'
+            f'{esc(pts[0][0])} to {esc(pts[-1][0])}</text></svg>')
+
+
+def gauge(score, label):
+    x = 20 + clip(score) / 100 * 660
+    return (f'<svg class="gauge" viewBox="0 0 700 90" role="img" aria-label="{esc(label)} {score:.0f} out of 100">'
+            '<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#c0392b"/>'
+            '<stop offset=".5" stop-color="#e5b53b"/><stop offset="1" stop-color="#0b8a4a"/></linearGradient></defs>'
+            '<rect x="20" y="30" width="660" height="18" rx="9" fill="url(#g)"/>'
+            f'<polygon points="{x - 9:.1f},22 {x + 9:.1f},22 {x:.1f},36" fill="currentColor"/>'
+            f'<text x="{x:.1f}" y="16" font-size="15" font-weight="700" text-anchor="middle" fill="currentColor">{score:.0f}</text>'
+            '<text x="20" y="72" font-size="12" fill="currentColor">Extreme fear</text>'
+            '<text x="680" y="72" font-size="12" text-anchor="end" fill="currentColor">Extreme greed</text></svg>')
+
+
+def cta(topic, heading):
+    items = [a for a in CONFIG.get("affiliates", []) if a.get("url") and topic in a.get("topics", [])]
+    if not items:
+        return ""
+    btns = "".join(f'<div><a class="btn" rel="sponsored nofollow noopener" target="_blank" href="{esc(a["url"])}">'
+                   f'{esc(a["name"])}</a><span class="mut">{esc(a.get("blurb", ""))}</span></div>' for a in items)
+    return f'<div class="cta"><strong>{esc(heading)}</strong>{btns}<p class="mut">Affiliate links - we may earn a commission.</p></div>'
+
+
+def faq_ld(faq):
+    return {"@context": "https://schema.org", "@type": "FAQPage",
+            "mainEntity": [{"@type": "Question", "name": q,
+                            "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}
+
+
+def faq_html(faq):
+    return "<h2>FAQ</h2>" + "".join(f"<h3>{esc(q)}</h3><p>{esc(a)}</p>" for q, a in faq)
+
+
+# ================================================================ currency pages
+AMOUNTS = [1, 10, 100, 500, 1000, 5000, 10000, 50000]
+
+
+def amount_table(code, rate):
+    rows = "".join(f'<tr><td>{a:,} {esc(code)}</td><td class="n">&#8377;{indian(a * rate)}</td></tr>' for a in AMOUNTS)
+    return ('<table><thead><tr><th>Amount</th><th class="n">In Indian rupees (INR)</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table>')
+
+
+def fx_series(hist, code, n=60):
+    return [(d, hist[d][code]) for d in sorted(hist) if code in hist[d]][-n:]
+
+
+def fx_pair_page(c, rate, hist, today):
+    code, name = c["code"], c["name"]
+    pts = fx_series(hist, code)
+    mv = ""
+    if len(pts) >= 2:
+        vals = [v for _, v in pts]
+        pc = (vals[-1] - vals[-2]) / vals[-2] * 100
+        mv = (f'<p>{pct_html(pc)} vs previous day</p><p>Over the last {len(pts)} recorded days, 1 {esc(code)} ranged from '
+              f'&#8377;{fmt_rate(min(vals))} to &#8377;{fmt_rate(max(vals))}, averaging &#8377;{fmt_rate(mean(vals))}. '
+              f'Today\'s rate is {"above" if rate >= mean(vals) else "below"} that average.</p>')
+    others = "".join(f'<a href="{url(pair_slug(o["code"]) + "/")}">{esc(o["code"])} to INR</a>'
+                     for o in [o for o in CURS if o["code"] != code][:8])
+    faq = [(f"What is the {code} to INR rate today?", f"As of {today}, 1 {name} ({code}) is about {fmt_rate(rate)} Indian rupees (INR)."),
+           (f"How much is 1,000 {code} in rupees?", f"At today's reference rate, 1,000 {code} is about {indian(1000 * rate)} INR."),
+           ("Is this the rate I will get when I send money?", "No. This is a mid-market reference rate. Banks and transfer services usually apply their own rate and fees, so compare the final rupee amount before you send.")]
+    body = f"""<h1>{esc(code)} to INR: {esc(name)} to Indian Rupee rate today</h1>
+<div class="card"><div class="mut">1 {esc(code)} equals</div><div class="big">&#8377;{fmt_rate(rate)}</div>{mv}<div class="mut">Updated {esc(today)}</div></div>
+<div class="card"><label>Convert <input id="amt" type="number" min="0" value="1000" step="any"> {esc(code)} &rarr; <strong id="out"></strong></label></div>
+<script>(function(){{var r={rate},a=document.getElementById('amt'),o=document.getElementById('out');
+function f(){{var v=parseFloat(a.value)||0;o.textContent='\\u20B9'+(v*r).toLocaleString('en-IN',{{maximumFractionDigits:2}});}}
+a.addEventListener('input',f);f();}})();</script>
+<h2>{esc(code)} to INR chart</h2><div class="card">{line_chart(pts, f"{code} to INR", fmt_rate)}</div>
+{cta("currency", f"Sending {name} to India?")}
+<h2>{esc(name)} to rupee conversion table</h2>{amount_table(code, rate)}
+<h2>Sending money from {esc(c['country'])} to India</h2>
+<p>Read our guide: <a href="{url(send_slug(c) + '/')}">send money from {esc(c['country'])} to India</a>.</p>
+{faq_html(faq)}<h2>Other currencies to INR</h2><div class="grid">{others}</div>"""
+    return page(f"{code} to INR today: {name} to Indian Rupee rate ({today})",
+                f"Live {code} to INR rate: 1 {code} = {fmt_rate(rate)} INR. Chart, conversion table and tips for sending money to India.",
+                pair_slug(code) + "/", body, today, faq_ld(faq))
+
+
+def fx_send_page(c, rate, today):
+    code, name, country = c["code"], c["name"], c["country"]
+    body = f"""<h1>How to send money from {esc(country)} to India</h1>
+<div class="card"><div class="mut">Reference rate</div><div class="big">1 {esc(code)} = &#8377;{fmt_rate(rate)}</div><div class="mut">Updated {esc(today)}</div></div>
+<p>Sending {esc(name)} ({esc(code)}) to India? The cheapest option depends on the exchange rate the provider uses, the fee, and how fast the money must arrive. A transfer that looks free can still cost you through a weak exchange rate.</p>
+{cta("currency", f"Compare providers for {code} to INR")}
+<h2>How to compare providers</h2><ol>
+<li><strong>Compare the rupees received.</strong> Enter the same {esc(code)} amount at each provider and compare the final INR figure, not the advertised fee.</li>
+<li><strong>Check the rate against the reference rate above.</strong> The gap is the hidden margin.</li>
+<li><strong>Check speed and delivery method.</strong> Bank deposit, UPI or cash pickup differ in cost and timing.</li>
+<li><strong>Check limits and documents.</strong> Some providers need ID verification or have per-transfer limits.</li>
+<li><strong>Know the rules.</strong> Rules on limits and reporting can change, so confirm with your provider or bank.</li></ol>
+<h2>What your money is worth in rupees</h2>{amount_table(code, rate)}
+<p>See the live chart on the <a href="{url(pair_slug(code) + '/')}">{esc(code)} to INR page</a>.</p>"""
+    return page(f"Send money from {country} to India: rates and how to compare ({today})",
+                f"Sending {code} to India? Today's reference rate is 1 {code} = {fmt_rate(rate)} INR. How to compare fees and rates.",
+                send_slug(c) + "/", body, today)
+
+
+# ================================================================ market pages
+def market_page(sym, mk, mood, today):
+    name, slug = sym["name"], sym["slug"]
+    m = index_metrics(mk["pts"])
+    is_vix = slug == "india-vix"
+    trend = ""
+    if "ma50" in m:
+        trend += (f'<li>The latest level is {"above" if m["last"] >= m["ma50"] else "below"} its 50-session average of {indian(m["ma50"])}.</li>')
+    if "ma200" in m:
+        trend += (f'<li>It is {"above" if m["last"] >= m["ma200"] else "below"} its 200-session average of {indian(m["ma200"])}.</li>')
+    if "ret1m" in m:
+        trend += f'<li>One-month change: {m["ret1m"]:+.2f}%. One-year change: {m["ret1y"]:+.2f}%.</li>'
+    faq = [(f"What is the {name} level today?",
+            f"The latest {name} close recorded for {m['date']} is {indian(m['last'])}, a change of {m['pct']:+.2f}% from the previous session."),
+           (f"What are the 52-week high and low of {name}?",
+            f"Over the past year, {name} traded between {indian(m['lo'])} and {indian(m['hi'])} on a closing basis."),
+           (f"Is this live {name} data?", "No. Levels are end-of-day or delayed. Check the exchange for live prices.")]
+    extra = ""
+    if is_vix:
+        extra = ('<p>India VIX is a volatility index. A higher reading means the market expects larger swings. '
+                 'It is one input to our <a href="' + url("india-market-mood/") + '">India Market Mood</a> score.</p>')
+    body = f"""<h1>{esc(name)} today: level, change and 1-year chart</h1>
+<div class="card"><div class="mut">Latest close ({esc(m['date'])})</div><div class="big">{indian(m['last'])}</div>
+<p>{pct_html(m['pct'])} ({m['chg']:+,.2f} points) vs previous session</p>
+<div class="mut">52-week range: {indian(m['lo'])} to {indian(m['hi'])}</div></div>
+<h2>{esc(name)} chart</h2><div class="card">{line_chart([(d, v) for d, v in mk['pts'][-250:]], f"{name} last year", indian)}</div>
+<h2>Trend</h2><ul>{trend}</ul>{extra}
+{cta("markets", "Want to invest?")}
+<p class="note">{esc(DISC_MARKET)}</p>{faq_html(faq)}
+<p><a href="{url('markets/')}">All Indian market levels</a></p>"""
+    return page(f"{name} today: latest level and chart ({m['date']})",
+                f"{name} latest close {indian(m['last'])} ({m['pct']:+.2f}%). 52-week range, trend and 1-year chart.",
+                f"{slug}-today/", body, today, faq_ld(faq))
+
+
+def markets_hub(markets, mood, today):
+    rows = ""
+    for s in CONFIG["indian_symbols"]:
+        mk = markets.get(s["slug"])
+        if not mk:
+            continue
+        m = index_metrics(mk["pts"])
+        rows += (f'<tr><td><a href="{url(s["slug"] + "-today/")}">{esc(s["name"])}</a></td>'
+                 f'<td class="n">{indian(m["last"])}</td><td class="n">{pct_html(m["pct"])}</td>'
+                 f'<td class="n">{indian(m["lo"])} - {indian(m["hi"])}</td></tr>')
+    mood_html = ""
+    if mood:
+        mood_html = (f'<div class="card"><strong>India Market Mood (our own estimate)</strong>{gauge(mood["score"], "India Market Mood")}'
+                     f'<p>{mood["score"]:.0f} / 100: <strong>{esc(mood["label"])}</strong>. '
+                     f'<a href="{url("india-market-mood/")}">How it works</a></p></div>')
+    body = f"""<h1>Indian market levels today</h1>
+<p>Headline index levels, end of day, with 52-week ranges and one-year charts.</p>{mood_html}
+<table><thead><tr><th>Index</th><th class="n">Latest close</th><th class="n">Day</th><th class="n">52-week range</th></tr></thead><tbody>{rows}</tbody></table>
+{cta("markets", "Want to invest?")}<p class="note">{esc(DISC_MARKET)}</p>"""
+    return page("Indian market levels today: Nifty 50, Sensex, Bank Nifty, India VIX",
+                "Daily end-of-day levels for Nifty 50, Sensex, Bank Nifty and India VIX with charts and market mood.",
+                "markets/", body, today)
+
+
+def mood_page(mood, today):
+    rows = "".join(f'<tr><td>{esc(k)}</td><td class="n">{v:.0f}</td></tr>' for k, v in mood["comps"].items())
+    pts = mood["hist"]
+    faq = [("What is the India Market Mood?",
+            "A 0 to 100 score computed by this site from Nifty 50 momentum, price strength, short-term return and India VIX. Low readings mean fear, high readings mean greed."),
+           ("Is this the Tickertape Market Mood Index (MMI)?",
+            "No. MMI is Tickertape's own index, built from six inputs including FII activity, market breadth and gold demand. Our score is a separate, simpler estimate and will differ."),
+           ("Should I trade on this score?", "No. It is an informational indicator, not investment advice.")]
+    body = f"""<h1>India Market Mood today</h1>
+<div class="card">{gauge(mood['score'], 'India Market Mood')}
+<p class="big">{mood['score']:.0f} / 100 &middot; {esc(mood['label'])}</p><div class="mut">Based on data to {esc(mood['date'])}. Our own estimate, not the Tickertape MMI.</div></div>
+<h2>Last {len(pts)} sessions</h2><div class="card">{line_chart(pts, "India Market Mood", lambda v: f"{v:.0f}")}</div>
+<h2>What goes into the score</h2>
+<table><thead><tr><th>Component</th><th class="n">Score (0-100)</th></tr></thead><tbody>{rows}</tbody></table>
+<p>The score is the equal-weighted average of the components. Zones: below 20 Extreme Fear, 20-40 Fear, 40-60 Neutral, 60-80 Greed, above 80 Extreme Greed.
+Inputs not used here: FII flows, market breadth and gold, which need data we cannot republish.</p>
+<p>For Tickertape's official index, see <a rel="nofollow noopener" target="_blank" href="https://www.tickertape.in/market-mood-index">Tickertape Market Mood Index</a>.</p>
+{cta("markets", "Want to invest?")}<p class="note">{esc(DISC_MARKET)}</p>{faq_html(faq)}"""
+    return page(f"India Market Mood today: {mood['label']} ({mood['score']:.0f}/100)",
+                f"Daily India Market Mood score {mood['score']:.0f}/100 ({mood['label']}), computed from Nifty 50 and India VIX data.",
+                "india-market-mood/", body, today, faq_ld(faq))
+
+
+# ================================================================ crypto pages
+def coin_slug(c):
+    return c["id"].split("-", 1)[-1] + "-price-in-inr"
+
+
+def crypto_hub(coins, fng, usd_inr, today):
+    rows = ""
+    for c in coins:
+        inr = f'&#8377;{fmt_inr(c["usd"] * usd_inr)}' if usd_inr else ""
+        rows += (f'<tr><td>{c["rank"]}</td><td><a href="{url(coin_slug(c) + "/")}">{esc(c["name"])}</a> '
+                 f'<span class="mut">{esc(c["symbol"])}</span></td><td class="n">${fmt_usd(c["usd"])}</td>'
+                 f'<td class="n">{inr}</td><td class="n">{pct_html(c["ch24"])}</td><td class="n">{pct_html(c["ch7d"])}</td></tr>')
+    f = ""
+    if fng:
+        cur = fng[-1]
+        f = (f'<div class="card"><strong>Crypto Fear &amp; Greed Index</strong>{gauge(cur["v"], "Crypto Fear and Greed")}'
+             f'<p>{cur["v"]} / 100: <strong>{esc(cur["c"])}</strong>. <a href="{url("crypto-fear-greed-index/")}">History</a>. '
+             'Source: <a rel="nofollow noopener" target="_blank" href="https://alternative.me/crypto/fear-and-greed-index/">alternative.me</a></p></div>')
+    body = f"""<h1>Crypto prices today in USD and INR</h1>{f}
+<table><thead><tr><th>#</th><th>Coin</th><th class="n">USD</th><th class="n">INR</th><th class="n">24h</th><th class="n">7d</th></tr></thead><tbody>{rows}</tbody></table>
+<p class="mut">Prices from CoinPaprika. INR = USD price x the day's USD/INR reference rate.</p>
+{cta("crypto", "Buying crypto in India?")}<p class="note">{esc(DISC_MARKET)}</p>"""
+    return page("Crypto prices today in INR and USD: Bitcoin, Ethereum and more",
+                "Daily crypto prices in USD and Indian rupees with 24-hour and 7-day change, plus the Fear & Greed index.",
+                "crypto/", body, today)
+
+
+def coin_page(c, usd_inr, fng, today):
+    inr = c["usd"] * usd_inr if usd_inr else None
+    faq = [(f"What is the {c['name']} price in India today?",
+            (f"{c['name']} ({c['symbol']}) is about {fmt_inr(inr)} INR (${fmt_usd(c['usd'])}) as of {today}." if inr else
+             f"{c['name']} is about ${fmt_usd(c['usd'])} as of {today}.")),
+           (f"Is {c['name']} legal in India?",
+            "Crypto is not banned in India but is unregulated as a currency. Gains are taxed and transfers can attract TDS. Check current rules with a tax professional.")]
+    f = ""
+    if fng:
+        f = f'<p>Overall crypto sentiment: {fng[-1]["v"]}/100 ({esc(fng[-1]["c"])}). <a href="{url("crypto-fear-greed-index/")}">See the index</a>.</p>'
+    body = f"""<h1>{esc(c['name'])} ({esc(c['symbol'])}) price in INR today</h1>
+<div class="card"><div class="mut">Rank #{c['rank']}</div>
+<div class="big">{('&#8377;' + fmt_inr(inr)) if inr else '$' + fmt_usd(c['usd'])}</div>
+<p>${fmt_usd(c['usd'])} &middot; 24h {pct_html(c['ch24'])} &middot; 7d {pct_html(c['ch7d'])}</p>
+<div class="mut">Updated {esc(today)}</div></div>{f}
+{cta("crypto", "Buying crypto in India?")}<p class="note">{esc(DISC_MARKET)}</p>{faq_html(faq)}
+<p><a href="{url('crypto/')}">All crypto prices</a></p>"""
+    return page(f"{c['name']} price in INR today ({c['symbol']}): live rupee and USD price",
+                f"{c['name']} is about {'Rs ' + fmt_inr(inr) if inr else '$' + fmt_usd(c['usd'])} today. 24h and 7-day change, plus market sentiment.",
+                coin_slug(c) + "/", body, today, faq_ld(faq))
+
+
+def fng_page(fng, today):
+    cur = fng[-1]
+    pts = [(r["d"], r["v"]) for r in fng]
+    faq = [("What is the Crypto Fear & Greed Index?",
+            "A 0 to 100 score of overall crypto market sentiment published by alternative.me. Low means fear, high means greed."),
+           ("Should I trade on this index?", "No. It is an informational sentiment indicator, not investment advice.")]
+    body = f"""<h1>Crypto Fear &amp; Greed Index today: {esc(cur['c'])} ({cur['v']})</h1>
+<div class="card">{gauge(cur['v'], 'Crypto Fear and Greed')}<p class="big">{cur['v']} / 100 &middot; {esc(cur['c'])}</p>
+<div class="mut">Data for {esc(cur['d'])}. Source: <a rel="nofollow noopener" target="_blank" href="https://alternative.me/crypto/fear-and-greed-index/">alternative.me</a></div></div>
+<h2>Last {len(pts)} days</h2><div class="card">{line_chart(pts, "Crypto Fear and Greed", lambda v: f"{v:.0f}")}</div>
+{cta("crypto", "Buying crypto in India?")}<p class="note">{esc(DISC_MARKET)}</p>{faq_html(faq)}"""
+    return page(f"Crypto Fear & Greed Index today: {cur['c']} ({cur['v']}/100)",
+                f"Crypto Fear and Greed Index is {cur['v']} ({cur['c']}). 30-day history, data from alternative.me.",
+                "crypto-fear-greed-index/", body, today, faq_ld(faq))
+
+
+# ================================================================ home + static
+def home_page(fx, markets, mood, coins, fng, usd_inr, hist, today):
+    blocks = []
+    if mood:
+        blocks.append(f'<div class="card"><strong>India Market Mood</strong>{gauge(mood["score"], "India Market Mood")}'
+                      f'<p>{mood["score"]:.0f}/100: <strong>{esc(mood["label"])}</strong> &middot; <a href="{url("india-market-mood/")}">details</a></p></div>')
+    if fng:
+        blocks.append(f'<div class="card"><strong>Crypto Fear &amp; Greed</strong>{gauge(fng[-1]["v"], "Crypto Fear and Greed")}'
+                      f'<p>{fng[-1]["v"]}/100: <strong>{esc(fng[-1]["c"])}</strong> &middot; <a href="{url("crypto-fear-greed-index/")}">details</a></p></div>')
+    sections = f'<div class="two">{"".join(blocks)}</div>' if blocks else ""
+    mk = ""
+    if markets:
+        rows = ""
+        for s in CONFIG["indian_symbols"]:
+            d = markets.get(s["slug"])
+            if d:
+                m = index_metrics(d["pts"])
+                rows += (f'<tr><td><a href="{url(s["slug"] + "-today/")}">{esc(s["name"])}</a></td>'
+                         f'<td class="n">{indian(m["last"])}</td><td class="n">{pct_html(m["pct"])}</td></tr>')
+        mk = f'<h2>Indian markets</h2><table><thead><tr><th>Index</th><th class="n">Close</th><th class="n">Day</th></tr></thead><tbody>{rows}</tbody></table>'
+    cr = ""
+    if coins:
+        rows = "".join(f'<tr><td><a href="{url(coin_slug(c) + "/")}">{esc(c["name"])}</a></td>'
+                       f'<td class="n">${fmt_usd(c["usd"])}</td><td class="n">{pct_html(c["ch24"])}</td></tr>' for c in coins[:6])
+        cr = (f'<h2>Crypto</h2><table><thead><tr><th>Coin</th><th class="n">USD</th><th class="n">24h</th></tr></thead><tbody>{rows}</tbody></table>'
+              f'<p><a href="{url("crypto/")}">All crypto prices</a></p>')
+    fxs = ""
+    if fx:
+        rows = ""
+        for c in CURS:
+            code = c["code"]
+            if code in fx:
+                pts = fx_series(hist, code, 60)
+                chg = pct_html((pts[-1][1] - pts[-2][1]) / pts[-2][1] * 100) if len(pts) >= 2 else ""
+                rows += (f'<tr><td><a href="{url(pair_slug(code) + "/")}">{esc(code)} to INR</a><div class="mut">{esc(c["name"])}</div></td>'
+                         f'<td class="n">&#8377;{fmt_rate(fx[code])}</td><td class="n">{chg}</td>'
+                         f'<td><a href="{url(send_slug(c) + "/")}">Send from {esc(c["country"])}</a></td></tr>')
+        fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
+               f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
+    body = f"""<h1>{esc(CONFIG['tagline'])}</h1>
+<p>One page for the numbers Indian savers and NRIs check every day: market levels, sentiment, crypto and rupee exchange rates.</p>
+{sections}{mk}{cr}{fxs}{cta("currency", "Sending money to India?")}
+<p class="note">{esc(DISC_MARKET)}</p>"""
+    return page(f"{SITE}: INR exchange rates, Indian market levels, crypto and market mood",
+                "Daily updated INR exchange rates, Nifty and Sensex levels, crypto prices in rupees and market mood scores.",
+                "", body, today)
+
+
+def static_pages(today):
+    about = f"""<h1>About {esc(SITE)}</h1>
+<p>{esc(SITE)} publishes daily reference data: exchange rates to the Indian rupee, headline Indian index levels, crypto prices and sentiment scores.
+Everything is generated automatically once a day from public data feeds.</p>
+<p>Sources: open.er-api.com and Frankfurter (exchange rates), CoinPaprika (crypto prices), alternative.me (Crypto Fear &amp; Greed Index), Yahoo Finance (index closes).
+The India Market Mood is this site's own estimate and is not the Tickertape Market Mood Index.</p>
+<p class="note">{esc(DISC_AFF)} {esc(DISC_RATE)}</p><p class="note">{esc(DISC_MARKET)}</p><p>Contact: {esc(CONFIG.get('contact_email', ''))}</p>"""
+    privacy = f"""<h1>Privacy policy</h1>
+<p>{esc(SITE)} does not ask you to create an account and does not collect personal information through forms.</p>
+<p>If advertising is enabled, third-party vendors such as Google may use cookies to serve ads based on your visits to this and other sites.
+You can opt out of personalised advertising in Google's Ads Settings.</p>
+<p>Outbound links to partner services may be affiliate links and are marked as such; those sites have their own privacy policies.</p>
+<p>Contact: {esc(CONFIG.get('contact_email', ''))}</p>"""
+    return {"about/": page(f"About {SITE}", f"About {SITE} and its data sources.", "about/", about, today),
+            "privacy/": page(f"Privacy policy - {SITE}", f"Privacy policy for {SITE}.", "privacy/", privacy, today)}
+
+
+# ================================================================ main
+def write(rel, content):
+    p = os.path.join(OUT, rel)
+    if rel.endswith("/") or rel == "":
+        p = os.path.join(p, "index.html")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
+def guarded(name, fn):
+    """Run a fetcher; on failure fall back to the last good cached copy."""
+    try:
+        data = fn()
+        cache_put(name, data)
+        return data
+    except Exception as e:
+        print(f"[{name}] fetch failed: {e}", file=sys.stderr)
+        old = cache_get(name)
+        if old is not None:
+            print(f"[{name}] using cached copy", file=sys.stderr)
+        return old
+
+
+def main():
+    history = load_history()
+    fx, stamp = None, datetime.now(timezone.utc)
+    if MODS.get("currency", True) or MODS.get("crypto", True):
+        backfill_fx(history)
+        try:
+            fx, stamp = fetch_fx()
+            history[stamp.date().isoformat()] = dict(fx)
+            save_history(history)
+        except Exception as e:
+            print("[fx] fetch failed:", e, file=sys.stderr)
+            if history:
+                last = sorted(history)[-1]
+                fx = history[last]
+                stamp = datetime.fromisoformat(last + "T00:00:00+00:00")
+    today = stamp.strftime("%d %b %Y")
+    usd_inr = fx.get("USD") if fx else None
+
+    coins = fng = None
+    if MODS.get("crypto", True):
+        coins = guarded("crypto", fetch_crypto)
+        fng = guarded("fng", fetch_fng)
+
+    markets, mood = {}, None
+    if MODS.get("indian_markets", True):
+        for s in CONFIG["indian_symbols"]:
+            pts = guarded(f"yahoo_{s['slug']}", lambda s=s: fetch_yahoo(s["symbol"], s["slug"]))
+            if pts:
+                markets[s["slug"]] = {"pts": pts}
+        mood = build_mood(markets)
+
+    if not (fx or coins or markets):
+        print("no data from any module; refusing to publish an empty site", file=sys.stderr)
+        sys.exit(1)
+
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(OUT)
+    open(os.path.join(OUT, ".nojekyll"), "w").close()
+    if CONFIG.get("custom_domain"):
+        open(os.path.join(OUT, "CNAME"), "w").write(CONFIG["custom_domain"].strip() + "\n")
+
+    paths = [""]
+    write("", home_page(fx if MODS.get("currency", True) else None, markets, mood,
+                        coins, fng, usd_inr, history, today))
+    if fx and MODS.get("currency", True):
+        for c in CURS:
+            if c["code"] in fx:
+                write(pair_slug(c["code"]) + "/", fx_pair_page(c, fx[c["code"]], history, today))
+                write(send_slug(c) + "/", fx_send_page(c, fx[c["code"]], today))
+                paths += [pair_slug(c["code"]) + "/", send_slug(c) + "/"]
+    if markets:
+        write("markets/", markets_hub(markets, mood, today))
+        paths.append("markets/")
+        for s in CONFIG["indian_symbols"]:
+            if s["slug"] in markets:
+                write(f"{s['slug']}-today/", market_page(s, markets[s["slug"]], mood, today))
+                paths.append(f"{s['slug']}-today/")
+    if mood:
+        write("india-market-mood/", mood_page(mood, today))
+        paths.append("india-market-mood/")
+    if coins:
+        write("crypto/", crypto_hub(coins, fng, usd_inr, today))
+        paths.append("crypto/")
+        for c in coins:
+            write(coin_slug(c) + "/", coin_page(c, usd_inr, fng, today))
+            paths.append(coin_slug(c) + "/")
+    if fng:
+        write("crypto-fear-greed-index/", fng_page(fng, today))
+        paths.append("crypto-fear-greed-index/")
+    for rel, content in static_pages(today).items():
+        write(rel, content)
+        paths.append(rel)
+
+    static = os.path.join(ROOT, "static")  # verification files etc. are copied as-is
+    if os.path.isdir(static):
+        shutil.copytree(static, OUT, dirs_exist_ok=True)
+
+    iso = stamp.date().isoformat()
+    sm ="".join(f"<url><loc>{esc(abs_url(p))}</loc><lastmod>{iso}</lastmod></url>\n" for p in paths)
+    write("sitemap.xml", f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{sm}</urlset>')
+    write("robots.txt", f"User-agent: *\nAllow: /\nSitemap: {abs_url('sitemap.xml')}\n")
+    print(f"built {len(paths)} pages | fx={'ok' if fx else '-'} crypto={'ok' if coins else '-'} "
+          f"fng={'ok' if fng else '-'} markets={len(markets)} mood={'ok' if mood else '-'}")
+
+
+if __name__ == "__main__":
+    main()

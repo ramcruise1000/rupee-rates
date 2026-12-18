@@ -1,0 +1,46 @@
+{
+  "site_name": "RemitRate India",
+  "tagline": "Daily-updated INR exchange rates, Indian market levels, crypto prices and market mood",
+  "base_url": "https://YOUR-GITHUB-USERNAME.github.io/YOUR-REPO-NAME",
+  "contact_email": "you@example.com",
+  "adsense_client": "",
+  "custom_domain": "",
+  "history_days_to_keep": 400,
+  "backfill_days": 120,
+  "modules": {
+    "currency": true,
+    "indian_markets": true,
+    "crypto": true
+  },
+  "crypto_top_n": 15,
+  "indian_symbols": [
+    {"symbol": "^NSEI", "name": "Nifty 50", "slug": "nifty-50"},
+    {"symbol": "^BSESN", "name": "Sensex", "slug": "sensex"},
+    {"symbol": "^NSEBANK", "name": "Bank Nifty", "slug": "bank-nifty"},
+    {"symbol": "^INDIAVIX", "name": "India VIX", "slug": "india-vix"}
+  ],
+  "affiliates": [
+    {"name": "Wise", "url": "", "blurb": "Compare Wise's fee and exchange rate for your amount before you send.", "topics": ["currency"]},
+    {"name": "Remitly", "url": "", "blurb": "See Remitly's current rate and delivery options for transfers to India.", "topics": ["currency"]},
+    {"name": "Your broker referral", "url": "", "blurb": "Open a demat account through our partner link.", "topics": ["markets"]},
+    {"name": "Your crypto exchange referral", "url": "", "blurb": "Compare fees on a regulated Indian exchange.", "topics": ["crypto"]}
+  ],
+  "currencies": [
+    {"code": "USD", "name": "US Dollar", "country": "the USA", "slug": "usa"},
+    {"code": "AED", "name": "UAE Dirham", "country": "the UAE", "slug": "uae"},
+    {"code": "SAR", "name": "Saudi Riyal", "country": "Saudi Arabia", "slug": "saudi-arabia"},
+    {"code": "QAR", "name": "Qatari Riyal", "country": "Qatar", "slug": "qatar"},
+    {"code": "KWD", "name": "Kuwaiti Dinar", "country": "Kuwait", "slug": "kuwait"},
+    {"code": "OMR", "name": "Omani Rial", "country": "Oman", "slug": "oman"},
+    {"code": "BHD", "name": "Bahraini Dinar", "country": "Bahrain", "slug": "bahrain"},
+    {"code": "GBP", "name": "British Pound", "country": "the UK", "slug": "uk"},
+    {"code": "EUR", "name": "Euro", "country": "Europe (eurozone)", "slug": "europe"},
+    {"code": "CAD", "name": "Canadian Dollar", "country": "Canada", "slug": "canada"},
+    {"code": "AUD", "name": "Australian Dollar", "country": "Australia", "slug": "australia"},
+    {"code": "NZD", "name": "New Zealand Dollar", "country": "New Zealand", "slug": "new-zealand"},
+    {"code": "SGD", "name": "Singapore Dollar", "country": "Singapore", "slug": "singapore"},
+    {"code": "MYR", "name": "Malaysian Ringgit", "country": "Malaysia", "slug": "malaysia"},
+    {"code": "JPY", "name": "Japanese Yen", "country": "Japan", "slug": "japan"},
+    {"code": "CHF", "name": "Swiss Franc", "country": "Switzerland", "slug": "switzerland"}
+  ]
+}
