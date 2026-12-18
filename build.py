@@ -203,9 +203,10 @@ def fetch_yahoo(sym, slug, rng="1y", interval="1d", min_pts=30, tf="daily"):
     res = d["chart"]["result"][0]
     ist = timedelta(hours=5, minutes=30)
     pts = []
+    fmt = "%Y-%m-%d %H:%M" if TFS.get(tf, {}).get("intraday") else "%Y-%m-%d"
     for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]):
         if c is not None:
-            pts.append([(datetime.fromtimestamp(t, timezone.utc) + ist).date().isoformat(), round(c, 2)])
+            pts.append([(datetime.fromtimestamp(t, timezone.utc) + ist).strftime(fmt), round(c, 2)])
     if len(pts) < min_pts:
         raise RuntimeError(f"too few points for {sym}")
     return pts
@@ -240,6 +241,16 @@ def index_metrics(pts):
 # or monthly closes. "k_" values set how strongly a % move shifts the 0-100 score; they are
 # this site's own calibration, not an industry standard.
 TFS = {
+    "15min": {"label": "15-Minute", "slug": "india-market-mood-15-minute", "unit": "15-minute bar", "intraday": True,
+              "rng": "1mo", "iv": "15m", "min_pts": 60, "hist": 75, "ma": 50, "ma_txt": "2-session",
+              "range": 125, "range_txt": "5-session", "ret": 4, "ret_txt": "4 bars, 1 hour", "vix": 50,
+              "vix_txt": "2-session", "k_mom": 30, "k_ret": 60,
+              "blurb": "Built from 15-minute bars during market hours. It reacts fastest and is the noisiest reading."},
+    "hourly": {"label": "Hourly", "slug": "india-market-mood-hourly", "unit": "hourly bar", "intraday": True,
+               "rng": "3mo", "iv": "60m", "min_pts": 40, "hist": 70, "ma": 35, "ma_txt": "5-session",
+               "range": 140, "range_txt": "20-session", "ret": 7, "ret_txt": "7 bars, 1 session", "vix": 35,
+               "vix_txt": "5-session", "k_mom": 15, "k_ret": 25,
+               "blurb": "Built from hourly bars during market hours. It shows the direction of the last few sessions."},
     "daily": {"label": "Daily", "slug": "india-market-mood", "unit": "session", "rng": "1y", "iv": "1d",
               "min_pts": 60, "hist": 90, "ma": 50, "ma_txt": "50-day", "range": 252, "range_txt": "52-week",
               "ret": 5, "ret_txt": "5 sessions", "vix": 45, "vix_txt": "45-day", "k_mom": 10, "k_ret": 15,
@@ -630,12 +641,14 @@ def mood_page(moods, tf, today):
     mood, p = moods[tf], TFS[tf]
     rows = "".join(f'<tr><td>{esc(k)}</td><td class="n">{v:.0f}</td></tr>' for k, v in mood["comps"].items())
     pts = mood["hist"]
-    date_note = (f"Based on the close of {mood['date']}." if tf == "daily" else
+    date_note = (f"Latest {p['unit']}: {mood['date']} IST. Intraday scores hold their last value outside market hours "
+                 "(9:15 to 15:30 IST, Monday to Friday)." if p.get("intraday") else
+                 f"Based on the close of {mood['date']}." if tf == "daily" else
                  f"Latest {p['unit']} bar: {mood['date']}, including the current {p['unit']} to date.")
     faq = [("What is the India Market Mood?",
             "A 0 to 100 score computed by this site from Nifty 50 momentum, price strength, short-term return and India VIX. Low readings mean fear, high readings mean greed."),
-           ("What is the difference between the daily, weekly and monthly scores?",
-            "They use the same four ingredients measured on different bars. The daily score reacts fastest, the weekly score smooths day-to-day noise, and the monthly score shows the longer backdrop. They can disagree, for example a fearful daily reading inside a greedy monthly trend."),
+           ("What is the difference between the time frames?",
+            "They use the same four ingredients measured on different bars, from 15-minute bars up to monthly bars. Shorter frames react faster and are noisier; longer frames smooth out noise and show the wider backdrop. They can disagree, for example a fearful hourly reading inside a greedy monthly trend. The 15-minute and hourly scores update only during market hours."),
            ("Is this the Tickertape Market Mood Index (MMI)?",
             "No. MMI is Tickertape's own index, built from six inputs including FII activity, market breadth and gold demand. Our score is a separate, simpler estimate and will differ."),
            ("Should I trade on this score?", "No. It is an informational indicator, not investment advice.")]
@@ -841,6 +854,12 @@ def yahoo_quote(sym, slug):
 
 
 def period_key(d, tf):
+    if TFS[tf].get("intraday"):
+        dt = datetime.strptime(d, "%Y-%m-%d %H:%M")
+        if tf == "hourly":
+            dt -= timedelta(minutes=15)          # NSE hourly bars start at :15
+            return (dt.date(), dt.hour)
+        return (dt.date(), dt.hour, dt.minute // 15)
     if tf == "daily":
         return d
     y, mth, dd = (int(x) for x in d.split("-"))
@@ -895,14 +914,15 @@ def run_live():
             out["idx"][slug] = ({"last": last, "chg": last - prev, "pct": (last - prev) / prev * 100}
                                 if prev else {"last": last})
         if "nifty-50" in quotes:
-            for tf in [t for t in CONFIG.get("mood_timeframes", list(TFS)) if t in TFS]:
+            for tf in [t for t in TFS if t in CONFIG.get("mood_timeframes", list(TFS))]:
                 sfx = "" if tf == "daily" else f"_{tf}"
+                stamp = (now + IST).strftime("%Y-%m-%d %H:%M") if TFS[tf].get("intraday") else today
                 nsrc = cache_get(f"yahoo_nifty-50{sfx}")
                 vsrc = cache_get(f"yahoo_india-vix{sfx}") or []
                 if not nsrc:
                     continue
-                ns = with_live(nsrc, quotes["nifty-50"][0], tf, today)
-                vs = with_live(vsrc, quotes["india-vix"][0], tf, today) if (vsrc and "india-vix" in quotes) else vsrc
+                ns = with_live(nsrc, quotes["nifty-50"][0], tf, stamp)
+                vs = with_live(vsrc, quotes["india-vix"][0], tf, stamp) if (vsrc and "india-vix" in quotes) else vsrc
                 r = mood_at([x[1] for x in ns], [x[1] for x in vs], tf)
                 if r:
                     out["mood"][tf] = {"score": round(r[0], 1), "label": mood_label(r[0])}
@@ -974,7 +994,7 @@ def main():
             if pts:
                 markets[s["slug"]] = {"pts": pts}
         symbols = {s["slug"]: s["symbol"] for s in CONFIG["indian_symbols"]}
-        for tf in [t for t in CONFIG.get("mood_timeframes", list(TFS)) if t in TFS]:
+        for tf in [t for t in TFS if t in CONFIG.get("mood_timeframes", list(TFS))]:
             p = TFS[tf]
             if tf == "daily":
                 src = {"nifty": (markets.get("nifty-50") or {}).get("pts"),
