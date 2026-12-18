@@ -24,14 +24,25 @@ now = int(time.time())
 w("fng.json", {"data": [{"value": str(random.randint(20, 80)), "value_classification": "Greed",
                          "timestamp": str(now - 86400 * i)} for i in range(30)]})
 
-def series(start, vol, n=250, drift=0.0004):
-    v, ts, cl = start, now - 86400 * n, []
+def series(start, vol, n=250, drift=0.0004, step=86400, end=None):
+    v, ts, cl = start, now - step * n, []
     t = []
     for i in range(n):
         v *= 1 + random.gauss(drift, vol)
-        t.append(ts + 86400 * i); cl.append(round(v, 2))
+        t.append(ts + step * i); cl.append(round(v, 2))
+    if end:
+        k = end / cl[-1]
+        cl = [round(c * k, 2) for c in cl]
     cl[10] = None  # exercise None handling
-    return {"chart": {"result": [{"timestamp": t, "indicators": {"quote": [{"close": cl}]}}]}}
-w("yahoo_nifty-50.json", series(21000, .008)); w("yahoo_sensex.json", series(70000, .008))
-w("yahoo_bank-nifty.json", series(46000, .01)); w("yahoo_india-vix.json", series(14, .04, drift=0))
+    meta = {"regularMarketPrice": round(cl[-1] * 1.01, 2), "chartPreviousClose": cl[-2]}
+    return {"chart": {"result": [{"meta": meta, "timestamp": t, "indicators": {"quote": [{"close": cl}]}}]}}
+daily = {}
+for name, args in {"nifty-50": (21000, .008), "sensex": (70000, .008), "bank-nifty": (46000, .01)}.items():
+    d = series(*args); daily[name] = d["chart"]["result"][0]["indicators"]["quote"][0]["close"][-1]; w(f"yahoo_{name}.json", d)
+d = series(14, .04, drift=0); daily["india-vix"] = d["chart"]["result"][0]["indicators"]["quote"][0]["close"][-1]; w("yahoo_india-vix.json", d)
+random.seed(11)
+w("yahoo_nifty-50_weekly.json", series(15000, .022, n=260, step=7 * 86400, end=daily["nifty-50"]))
+w("yahoo_india-vix_weekly.json", series(15, .08, n=260, drift=0, step=7 * 86400, end=daily["india-vix"]))
+w("yahoo_nifty-50_monthly.json", series(9000, .045, n=120, drift=.008, step=30 * 86400, end=daily["nifty-50"]))
+w("yahoo_india-vix_monthly.json", series(16, .12, n=120, drift=0, step=30 * 86400, end=daily["india-vix"]))
 print("fixtures written to", out)
