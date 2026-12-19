@@ -50,6 +50,26 @@ def http_json(url, timeout=30):
         return json.loads(r.read().decode("utf-8"))
 
 
+YUA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+       "Accept": "application/json,text/plain,*/*", "Accept-Language": "en-US,en;q=0.9"}
+
+
+def yahoo_get(sym, rng, iv):
+    """Yahoo chart JSON: browser-like headers, both hosts, a retry. Raises the last error."""
+    err = None
+    for attempt in range(2):
+        for host in ("query1", "query2"):
+            try:
+                req = urllib.request.Request(f"https://{host}.finance.yahoo.com/v8/finance/chart/"
+                                             f"{quote(sym)}?range={rng}&interval={iv}", headers=YUA)
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return json.loads(r.read().decode("utf-8"))
+            except Exception as e:
+                err = e
+        time.sleep(1.5)
+    raise err
+
+
 def fixture(name):
     p = os.path.join(FIX, name)
     return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
@@ -201,8 +221,7 @@ def fetch_yahoo(sym, slug, rng="1y", interval="1d", min_pts=30, tf="daily"):
     if FIX:
         d = fixture(f"yahoo_{slug}.json" if tf == "daily" else f"yahoo_{slug}_{tf}.json")
     else:
-        d = http_json("https://query1.finance.yahoo.com/v8/finance/chart/"
-                      f"{quote(sym)}?range={rng}&interval={interval}", 30)
+        d = yahoo_get(sym, rng, interval)
     res = d["chart"]["result"][0]
     ist = timedelta(hours=5, minutes=30)
     pts = []
@@ -333,12 +352,19 @@ DEFAULT_GLOBAL_ASSETS = [
     {"symbol": "CL=F", "name": "WTI Crude Oil", "slug": "wti-crude", "group": "Commodities", "kind": "commodity", "unit": "USD per barrel"},
     {"symbol": "BTC-USD", "name": "Bitcoin", "slug": "bitcoin", "group": "Crypto", "kind": "crypto", "unit": "USD", "coin_id": "btc-bitcoin"},
     {"symbol": "ETH-USD", "name": "Ethereum", "slug": "ethereum", "group": "Crypto", "kind": "crypto", "unit": "USD", "coin_id": "eth-ethereum"},
+    {"symbol": "USDINR=X", "name": "USD/INR (dollar vs rupee)", "slug": "usd-inr-fx", "group": "Currencies", "kind": "currency", "unit": "INR per US dollar", "dp": 3},
+    {"symbol": "EURINR=X", "name": "EUR/INR (euro vs rupee)", "slug": "eur-inr-fx", "group": "Currencies", "kind": "currency", "unit": "INR per euro", "dp": 3},
+    {"symbol": "GBPINR=X", "name": "GBP/INR (pound vs rupee)", "slug": "gbp-inr-fx", "group": "Currencies", "kind": "currency", "unit": "INR per pound", "dp": 3},
+    {"symbol": "DX-Y.NYB", "name": "US Dollar Index (DXY)", "slug": "dxy", "group": "Currencies", "kind": "currency", "unit": "index points"},
+    {"symbol": "EURUSD=X", "name": "EUR/USD", "slug": "eur-usd", "group": "Currencies", "kind": "currency", "unit": "USD per euro", "dp": 4},
     {"symbol": "^FTSE", "name": "FTSE 100", "slug": "ftse-100", "group": "World indices", "kind": "equity", "unit": "index points"},
     {"symbol": "^GDAXI", "name": "DAX", "slug": "dax", "group": "World indices", "kind": "equity", "unit": "index points"},
     {"symbol": "^N225", "name": "Nikkei 225", "slug": "nikkei-225", "group": "World indices", "kind": "equity", "unit": "index points"},
     {"symbol": "^HSI", "name": "Hang Seng", "slug": "hang-seng", "group": "World indices", "kind": "equity", "unit": "index points"},
 ]
-GROUP_ORDER = ["US futures", "Commodities", "Crypto", "World indices"]
+GROUP_ORDER = ["US futures", "Commodities", "Crypto", "World indices", "Currencies"]
+BOARD_ORDER = ["Crypto", "US futures", "World indices", "Commodities", "Currencies"]
+TREND_KINDS = ("commodity", "currency")
 
 
 def global_assets():
@@ -353,9 +379,9 @@ def global_on():
 # volatility, so one setting works for gold, Bitcoin and an index. Our own calibration, untested on real data.
 GTFS = {
     "15min": {"label": "15-Minute", "unit": "15-minute bar", "rng": "1mo", "iv": "15m", "min_pts": 150, "ma": 48, "ma_txt": "12-hour",
-              "range": 192, "range_txt": "2-day", "ret": 8, "ret_txt": "8 bars, 2 hours", "vw": 16, "vl": 96, "only": "crypto", "mins": 15},
+              "range": 192, "range_txt": "2-day", "ret": 8, "ret_txt": "8 bars, 2 hours", "vw": 16, "vl": 96, "keep": 400, "mins": 15},
     "hourly": {"label": "Hourly", "unit": "hour", "rng": "1mo", "iv": "60m", "min_pts": 100, "ma": 48, "ma_txt": "48-hour",
-               "range": 120, "range_txt": "120-hour", "ret": 6, "ret_txt": "6 hours", "vw": 12, "vl": 60, "mins": 60},
+               "range": 120, "range_txt": "120-hour", "ret": 6, "ret_txt": "6 hours", "vw": 12, "vl": 60, "keep": 300, "mins": 60},
     "daily": {"label": "Daily", "unit": "day", "rng": "1y", "iv": "1d", "min_pts": 60, "ma": 50, "ma_txt": "50-day",
               "range": 252, "range_txt": "52-week", "ret": 5, "ret_txt": "5 days", "vw": 10, "vl": 50},
     "weekly": {"label": "Weekly", "unit": "week", "rng": "5y", "iv": "1wk", "min_pts": 60, "ma": 40, "ma_txt": "40-week",
@@ -368,15 +394,25 @@ QX = {}   # extras captured by yahoo_quote: {slug: {"series":..., "off":..., "rt
 
 
 def frames_for(a):
-    return [tf for tf, p in GTFS.items() if p.get("only", a["kind"]) == a["kind"]]
+    return list(GTFS)
+
+
+def gp(a, v, signed=False):
+    return format(v, f"{'+' if signed else ''},.{a.get('dp', 2)}f")
+
+
+def lf(a, base):
+    """live format name for an asset: num / num4, chg / chg4."""
+    dp = a.get("dp", 2)
+    return base if dp == 2 else f"{base}{dp}"
 
 
 def mood_name(a):
-    return "Trend Strength" if a["kind"] == "commodity" else "Market Mood"
+    return "Trend Strength" if a["kind"] in TREND_KINDS else "Market Mood"
 
 
 def mood_label_g(s, kind):
-    if kind == "commodity":
+    if kind in TREND_KINDS:
         return ("Very Weak" if s < 20 else "Weak" if s < 40 else "Neutral" if s < 60 else "Strong" if s < 80 else "Very Strong")
     return mood_label(s)
 
@@ -424,8 +460,7 @@ def fetch_g(sym, slug, tf="daily"):
         d = fixture(f"yahoo_{slug}.json" if tf == "daily" else f"yahoo_{slug}_{tf}.json")
     else:
         time.sleep(0.25)
-        d = http_json("https://query1.finance.yahoo.com/v8/finance/chart/"
-                      f"{quote(sym)}?range={p['rng']}&interval={p['iv']}", 30)
+        d = yahoo_get(sym, p['rng'], p['iv'])
     res = d["chart"]["result"][0]
     off = int((res.get("meta") or {}).get("gmtoffset") or 0)
     pts = []
@@ -442,7 +477,7 @@ def fetch_g(sym, slug, tf="daily"):
             pts.append([k, round(c, 4)])
     if len(pts) < p["min_pts"]:
         raise RuntimeError(f"too few points for {sym} ({tf})")
-    return pts
+    return pts[-p["keep"]:] if p.get("keep") else pts
 
 
 def with_live_g(series, price, tf, local_date, now_ist):
@@ -547,13 +582,14 @@ function usd(v){return v>=1?v.toLocaleString('en-US',{minimumFractionDigits:2,ma
 function inr(v){return v>=1?grp(v,2):v.toFixed(4);}
 function zb(v){return 'hsla('+Math.round(Math.max(0,Math.min(100,v))*1.2)+',65%,45%,.28)';}
 function fmt(f,v){
+ var m=/^(num|chg)(\d?)$/.exec(f);
+ if(m){var dp=m[2]===''?2:+m[2],o={minimumFractionDigits:dp,maximumFractionDigits:dp};
+  return m[1]==='num'?v.toLocaleString('en-US',o):(v>=0?'+':'-')+Math.abs(v).toLocaleString('en-US',o);}
  if(f==='usd')return '$'+usd(v);
  if(f==='inr')return '\u20B9'+inr(v);
  if(f==='idx')return grp(v,2);
- if(f==='chg')return (v>=0?'+':'-')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  if(f==='pct')return (v>=0?'+':'')+v.toFixed(2)+'%';
  if(f==='n0')return String(Math.round(v));
- if(f==='num')return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  return String(v);
 }
 function get(d,k){
@@ -575,10 +611,12 @@ function gauge(svg,score){
  var a=svg.getAttribute('aria-label')||'';
  svg.setAttribute('aria-label',a.replace(/\d+ out of 100/,Math.round(score)+' out of 100'));
 }
-function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+var DP=2;
+function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:DP,maximumFractionDigits:DP});}
 function tm(t){return new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});}
 function draw(svg,s){
  var v=s&&s.v;if(!v||v.length<2)return;
+ DP=+(svg.getAttribute('data-dp')||2);
  var W=760,H=220,P=28,lo=Math.min.apply(null,v),hi=Math.max.apply(null,v),sp=(hi-lo)||1,pts=[];
  for(var i=0;i<v.length;i++){pts.push((P+i*(W-2*P)/(v.length-1)).toFixed(1)+','+(H-P-(v[i]-lo)/sp*(H-2*P)).toFixed(1));}
  var q=function(c){return svg.querySelector(c);};
@@ -658,10 +696,10 @@ def line_chart(pts, label, fmt=lambda v: f"{v:,.2f}"):
             f'{esc(pts[0][0])} to {esc(pts[-1][0])}</text></svg>')
 
 
-def live_chart(key, title="Latest session (live)"):
+def live_chart(key, title="Latest session (live)", dp=2):
     """Chart card filled in by the browser from live.json series; stays hidden until data exists."""
     return (f'<div class="card lc" hidden><strong>{esc(title)}</strong>'
-            f'<svg class="chart" data-lchart="{esc(key)}" viewBox="0 0 760 220" role="img" aria-label="{esc(title)}">'
+            f'<svg class="chart" data-lchart="{esc(key)}" data-dp="{dp}" viewBox="0 0 760 220" role="img" aria-label="{esc(title)}">'
             '<polyline class="lp" fill="none" stroke="currentColor" stroke-width="2" points="" style="color:var(--acc)"/>'
             '<text class="lh" x="28" y="14" font-size="12" fill="currentColor"></text>'
             '<text class="ll" x="28" y="214" font-size="12" fill="currentColor"></text>'
@@ -915,7 +953,7 @@ def g_row(a, with_unit=False):
     k = f"g|{a['slug']}"
     unit = f'<div class="mut">{esc(a["unit"])}</div>' if with_unit else ""
     return (f'<tr><td><a href="{url(a["slug"] + "-today/")}">{esc(a["name"])}</a>{unit}</td>'
-            f'<td class="n">{live(k + "|last", "num", format(m["last"], ",.2f"))}</td>'
+            f'<td class="n">{live(k + "|last", lf(a, "num"), gp(a, m["last"]))}</td>'
             f'<td class="n">{pct_html(m["pct"], k + "|pct")}</td>{g_mood_cells(a)}</tr>')
 
 
@@ -923,7 +961,7 @@ G_HEAD = '<thead><tr><th>Market</th><th class="n">Price</th><th class="n">Day</t
 
 
 def g_gauge(a, score, key):
-    if a["kind"] == "commodity":
+    if a["kind"] in TREND_KINDS:
         return gauge(score, mood_name(a), key, "Very weak", "Very strong")
     return gauge(score, mood_name(a), key)
 
@@ -935,7 +973,7 @@ def global_hub(today):
         sections += f'<h2>{esc(g)}</h2><table>{G_HEAD}<tbody>{rows}</tbody></table>'
     body = f"""<h1>Global markets today: US futures, gold, silver, Brent crude</h1>
 <p>Live prices (delayed) and our own market mood scores for US index futures, gold, silver, oil, Bitcoin, Ethereum and major world indices.
-Prices refresh about every 15 minutes while each market is open. Open any market for its live chart and mood on hourly, daily, weekly and monthly views (Bitcoin and Ethereum also have a 15-minute view and keep updating on weekends).</p>
+Prices refresh about every 15 minutes while each market is open. Open any market for its live chart and mood on hourly, daily, weekly and monthly views (crypto keeps updating on weekends).</p>
 {sections}
 <p class="mut">Mood scores are this site's own 0 to 100 estimate (price momentum, position in range, short-term return and volatility). For gold, silver and oil the reading describes trend strength (Very Weak to Very Strong), not fear or greed.</p>
 {cta("markets", "Want to invest?")}<p class="note">{esc(DISC_FUT)}</p><p class="note">{esc(DISC_MARKET)}</p>"""
@@ -964,16 +1002,16 @@ def asset_page(a, today):
     mn = mood_name(a)
     trend = ""
     if "ma50" in m:
-        trend += f'<li>The latest price is {"above" if m["last"] >= m["ma50"] else "below"} its 50-day average of {m["ma50"]:,.2f}.</li>'
+        trend += f'<li>The latest price is {"above" if m["last"] >= m["ma50"] else "below"} its 50-day average of {gp(a, m["ma50"])}.</li>'
     if "ma200" in m:
-        trend += f'<li>It is {"above" if m["last"] >= m["ma200"] else "below"} its 200-day average of {m["ma200"]:,.2f}.</li>'
+        trend += f'<li>It is {"above" if m["last"] >= m["ma200"] else "below"} its 200-day average of {gp(a, m["ma200"])}.</li>'
     if "ret1m" in m:
         trend += f'<li>One-month change: {m["ret1m"]:+.2f}%. One-year change: {m["ret1y"]:+.2f}%.</li>'
     mood_html = ""
     d = moods.get("daily")
     if d:
         rows = "".join(f'<tr><td>{esc(c)}</td><td class="n">{v:.0f}</td></tr>' for c, v in d["comps"].items())
-        meaning = ("Low readings mean weak trend, high readings strong trend." if a["kind"] == "commodity"
+        meaning = ("Low readings mean weak trend, high readings strong trend." if a["kind"] in TREND_KINDS
                    else "Low readings mean fear, high readings mean greed.")
         mood_html = f"""<h2>{esc(name)} {esc(mn)} (our own estimate)</h2>
 <div class="card">{g_gauge(a, d['score'], 'q|' + slug + '|daily')}
@@ -984,23 +1022,23 @@ def asset_page(a, today):
 <table><thead><tr><th>Component</th><th class="n">Score (0-100)</th></tr></thead><tbody>{rows}</tbody></table>
 <p>The score is the equal-weighted average of these components. Zones: below 20, 20-40, 40-60, 60-80, above 80. Moves are measured relative to the asset's own volatility so the same method works across markets. It is not an official index.</p>"""
     faq = [(f"What is the {name} price today?",
-            f"The latest {name} price recorded for {m['date']} is {m['last']:,.2f} ({a['unit']}), {m['pct']:+.2f}% from the previous day. The page refreshes about every 15 minutes while the market is open."),
+            f"The latest {name} price recorded for {m['date']} is {gp(a, m['last'])} ({a['unit']}), {m['pct']:+.2f}% from the previous day. The page refreshes about every 15 minutes while the market is open."),
            (f"What is the {name} {mn.lower()}?",
             f"A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index."),
            (f"Is this live {name} data?", "It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices.")]
     body = f"""<h1>{esc(name)} today: price, live chart and {esc(mn.lower())}</h1>
 <div class="card"><div class="mut">{esc(a['group'])} &middot; {esc(a['unit'])}. Delayed. Last daily bar: {esc(m['date'])}</div>
-<div class="big">{live(k + '|last', 'num', format(m['last'], ',.2f'))}</div>
-<p>{pct_html(m['pct'], k + '|pct')} ({live(k + '|chg', 'chg', format(m['chg'], '+,.2f'))}) vs previous day</p>
-<div class="mut">52-week range: {m['lo']:,.2f} to {m['hi']:,.2f}</div></div>
-{live_chart('s|' + slug, 'Latest session (live)')}
+<div class="big">{live(k + '|last', lf(a, 'num'), gp(a, m['last']))}</div>
+<p>{pct_html(m['pct'], k + '|pct')} ({live(k + '|chg', lf(a, 'chg'), gp(a, m['chg'], True))}) vs previous day</p>
+<div class="mut">52-week range: {gp(a, m['lo'])} to {gp(a, m['hi'])}</div></div>
+{live_chart('s|' + slug, 'Latest session (live)', a.get('dp', 2))}
 {mood_html}
-<h2>{esc(name)} 1-year chart</h2><div class="card">{line_chart([(dd, v) for dd, v in G['daily'][slug][-250:]], f"{name} last year", lambda v: f"{v:,.2f}")}</div>
+<h2>{esc(name)} 1-year chart</h2><div class="card">{line_chart([(dd, v) for dd, v in G['daily'][slug][-250:]], f"{name} last year", lambda v: gp(a, v))}</div>
 <h2>Trend</h2><ul>{trend}</ul>
 {cta("markets", "Want to invest?")}<p class="note">{esc(DISC_FUT)}</p>{faq_html(faq)}
 <p><a href="{url('global-markets/')}">All global markets</a></p>"""
     return page(f"{name} today: live price, chart and {mn.lower()}",
-                f"{name} price {m['last']:,.2f} ({m['pct']:+.2f}%). Live chart, 1-year chart and our {mn.lower()} score on hourly, daily, weekly and monthly views.",
+                f"{name} price {gp(a, m['last'])} ({m['pct']:+.2f}%). Live chart, 1-year chart and our {mn.lower()} score on hourly, daily, weekly and monthly views.",
                 f"{slug}-today/", body, today, faq_ld(faq))
 
 
@@ -1107,9 +1145,8 @@ MB_COLS = [("15min", "15m"), ("hourly", "1H"), ("daily", "1D"), ("weekly", "1W")
 
 
 def mood_board(moods, fng):
-    """One table: every market's mood on every time frame, colour-coded and live. Shown first on the home page."""
-    rows = []   # (link, name, {tf: (key_prefix, mood)}, daily label key)
-
+    """One table: every market's mood on every time frame, colour-coded and live. Shown first on the home page.
+    Every configured market gets a row; one whose data feed failed shows dashes and is named under the table."""
     def cell(key, m):
         if not m:
             return '<td class="n mut">-</td>'
@@ -1118,34 +1155,48 @@ def mood_board(moods, fng):
 
     def row(href, name, frames, label_key, dm):
         cells = "".join(cell(frames[tf][0], frames[tf][1]) if tf in frames else '<td class="n mut">-</td>' for tf, _ in MB_COLS)
-        lab = live(label_key + "|label", "txt", esc(dm["label"])) if dm else ""
-        return f'<tr><td><a href="{href}">{esc(name)}</a></td>{cells}<td class="rd">{lab}</td></tr>'
+        lab = live(label_key + "|label", "txt", esc(dm["label"])) if dm else '<span class="mut">no data</span>'
+        nm = f'<a href="{href}">{esc(name)}</a>' if href else esc(name)
+        return f'<tr><td>{nm}</td>{cells}<td class="rd">{lab}</td></tr>'
 
-    out = ""
-    if moods:
-        fr = {tf: (f"m|{tf}", m) for tf, m in moods.items()}
-        out += row(url(TFS["daily"]["slug"] + "/"), "India (Nifty 50)", fr, "m|daily", moods.get("daily"))
-    for g, items in g_by_group():
-        for a in items:
-            mm = G["moods"].get(a["slug"], {})
-            fr = {tf: (f"q|{a['slug']}|{tf}", m) for tf, m in mm.items()}
-            out += row(url(a["slug"] + "-today/"), a["name"], fr, f"q|{a['slug']}|daily", mm.get("daily"))
-    if fng:
+    def fng_row():
+        if not fng:
+            return ""
         cur = fng[-1]
-        fm = {"score": cur["v"], "label": cur["c"]}
-        out += (f'<tr><td><a href="{url("crypto-fear-greed-index/")}">Crypto Fear &amp; Greed (alternative.me)</a></td>'
+        return (f'<tr><td><a href="{url("crypto-fear-greed-index/")}">Crypto Fear &amp; Greed (alternative.me)</a></td>'
                 '<td class="n mut">-</td><td class="n mut">-</td>'
                 f'<td class="zc" style="background:{zone_bg(cur["v"])}">{cur["v"]}</td>'
                 '<td class="n mut">-</td><td class="n mut">-</td>'
-                f'<td class="rd">{esc(fm["label"])}</td></tr>')
+                f'<td class="rd">{esc(cur["c"])}</td></tr>')
+
+    out, missing = "", []
+    if moods:
+        fr = {tf: (f"m|{tf}", m) for tf, m in moods.items()}
+        out += row(url(TFS["daily"]["slug"] + "/"), "India (Nifty 50)", fr, "m|daily", moods.get("daily"))
+    assets = global_assets() if global_on() else []
+    groups = BOARD_ORDER + [g for g in dict.fromkeys(a["group"] for a in assets) if g not in BOARD_ORDER]
+    for g in groups:
+        for a in [x for x in assets if x["group"] == g]:
+            mm = G["moods"].get(a["slug"], {})
+            fr = {tf: (f"q|{a['slug']}|{tf}", m) for tf, m in mm.items()}
+            if not mm.get("daily"):
+                missing.append(a["name"])
+            out += row(url(a["slug"] + "-today/") if mm.get("daily") else "", a["name"], fr, f"q|{a['slug']}|daily", mm.get("daily"))
+        if g == "Crypto":
+            out += fng_row()
+    if "Crypto" not in groups:
+        out += fng_row()
     if not out:
         return ""
     heads = "".join(f'<th class="n">{h}</th>' for _, h in MB_COLS)
+    warn = (f'<p class="note">No data in the last build for: {esc(", ".join(missing))}. The data feed failed or blocked the request; '
+            'the next scheduled run tries again.</p>') if missing else ""
     return ('<h2 style="margin-top:.6em">Market mood across all markets</h2><div class="mbw"><table class="mb"><thead><tr><th>Market</th>' + heads +
-            f'<th class="rd">Daily reading</th></tr></thead><tbody>{out}</tbody></table></div>'
+            f'<th class="rd">Daily reading</th></tr></thead><tbody>{out}</tbody></table></div>{warn}'
             '<p class="mut">Scores run 0 to 100 and update live: below 40 is fear (or weak trend), above 60 is greed (or strong trend). '
-            'Columns are 15-minute, hourly, daily, weekly and monthly views; a dash means not available for that market '
-            '(15-minute is crypto and India only; Indian intraday scores move only in market hours). Our own estimate, not advice; gold, silver and oil show trend strength.</p>')
+            'Columns are 15-minute, hourly, daily, weekly and monthly views. Crypto updates around the clock; other markets update while they are open '
+            'and hold their last value when closed. A dash means that view is not available. Our own estimate, not advice; '
+            'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
 
 
 # ================================================================ home + static
@@ -1248,8 +1299,7 @@ def yahoo_quote(sym, slug):
     if FIX:
         d = fixture(f"yahoo_{slug}.json")
     else:
-        d = http_json("https://query1.finance.yahoo.com/v8/finance/chart/"
-                      f"{quote(sym)}?range=1d&interval=5m", 30)
+        d = yahoo_get(sym, "1d", "5m")
     meta = d["chart"]["result"][0].get("meta") or {}
     last = meta.get("regularMarketPrice")
     prev = meta.get("chartPreviousClose") or meta.get("previousClose")
@@ -1459,6 +1509,9 @@ def main():
                 moods[tf] = m
 
     collect_globals()
+    if global_on():
+        miss = [a['name'] for a in global_assets() if a['slug'] not in G['daily']]
+        print(f"global markets: {len(G['daily'])}/{len(global_assets())} loaded" + (f" | missing: {', '.join(miss)}" if miss else ""))
 
     if not (fx or coins or markets or G["daily"]):
         print("no data from any module; refusing to publish an empty site", file=sys.stderr)
