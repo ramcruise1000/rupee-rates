@@ -352,8 +352,10 @@ def global_on():
 # Frames for the global scores. Scale-free: moves are measured in units of the asset's own
 # volatility, so one setting works for gold, Bitcoin and an index. Our own calibration, untested on real data.
 GTFS = {
+    "15min": {"label": "15-Minute", "unit": "15-minute bar", "rng": "1mo", "iv": "15m", "min_pts": 150, "ma": 48, "ma_txt": "12-hour",
+              "range": 192, "range_txt": "2-day", "ret": 8, "ret_txt": "8 bars, 2 hours", "vw": 16, "vl": 96, "only": "crypto", "mins": 15},
     "hourly": {"label": "Hourly", "unit": "hour", "rng": "1mo", "iv": "60m", "min_pts": 100, "ma": 48, "ma_txt": "48-hour",
-               "range": 120, "range_txt": "120-hour", "ret": 6, "ret_txt": "6 hours", "vw": 12, "vl": 60},
+               "range": 120, "range_txt": "120-hour", "ret": 6, "ret_txt": "6 hours", "vw": 12, "vl": 60, "mins": 60},
     "daily": {"label": "Daily", "unit": "day", "rng": "1y", "iv": "1d", "min_pts": 60, "ma": 50, "ma_txt": "50-day",
               "range": 252, "range_txt": "52-week", "ret": 5, "ret_txt": "5 days", "vw": 10, "vl": 50},
     "weekly": {"label": "Weekly", "unit": "week", "rng": "5y", "iv": "1wk", "min_pts": 60, "ma": 40, "ma_txt": "40-week",
@@ -363,6 +365,10 @@ GTFS = {
 }
 G = {"assets": [], "daily": {}, "frames": {}, "moods": {}}
 QX = {}   # extras captured by yahoo_quote: {slug: {"series":..., "off":..., "rt":...}}
+
+
+def frames_for(a):
+    return [tf for tf, p in GTFS.items() if p.get("only", a["kind"]) == a["kind"]]
 
 
 def mood_name(a):
@@ -426,7 +432,7 @@ def fetch_g(sym, slug, tf="daily"):
     for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]):
         if c is None:
             continue
-        if tf == "hourly":
+        if GTFS[tf].get("mins"):
             k = (datetime.fromtimestamp(t, timezone.utc) + IST).strftime("%Y-%m-%d %H:%M")
         else:
             k = datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d")
@@ -442,10 +448,10 @@ def fetch_g(sym, slug, tf="daily"):
 def with_live_g(series, price, tf, local_date, now_ist):
     """Series with the latest bar set to the live price (or a new bar if a new period began)."""
     out = [list(x) for x in series]
-    if tf == "hourly":
+    if GTFS[tf].get("mins"):
         last = datetime.strptime(out[-1][0], "%Y-%m-%d %H:%M") if out else None
         now = datetime.strptime(now_ist, "%Y-%m-%d %H:%M")
-        if last and (now - last) < timedelta(minutes=60):
+        if last and (now - last) < timedelta(minutes=GTFS[tf]["mins"]):
             out[-1][1] = price
         else:
             out.append([now_ist, price])
@@ -478,12 +484,12 @@ def collect_globals():
         if not d:
             continue
         fr = {"daily": d}
-        for tf in ("hourly", "weekly", "monthly"):
+        for tf in [t for t in frames_for(a) if t != "daily"]:
             x = guarded(f"yahoo_{slug}_{tf}", lambda a=a, tf=tf: fetch_g(a["symbol"], a["slug"], tf))
             if x:
                 fr[tf] = x
         mm = {}
-        for tf in GTFS:
+        for tf in frames_for(a):
             if tf in fr:
                 m = build_mood_g(fr[tf], tf, a["kind"])
                 if m:
@@ -927,7 +933,7 @@ def global_hub(today):
         sections += f'<h2>{esc(g)}</h2><table>{G_HEAD}<tbody>{rows}</tbody></table>'
     body = f"""<h1>Global markets today: US futures, gold, silver, Brent crude</h1>
 <p>Live prices (delayed) and our own market mood scores for US index futures, gold, silver, oil, Bitcoin, Ethereum and major world indices.
-Prices refresh about every 15 minutes while each market is open. Open any market for its live chart and mood on hourly, daily, weekly and monthly views.</p>
+Prices refresh about every 15 minutes while each market is open. Open any market for its live chart and mood on hourly, daily, weekly and monthly views (Bitcoin and Ethereum also have a 15-minute view and keep updating on weekends).</p>
 {sections}
 <p class="mut">Mood scores are this site's own 0 to 100 estimate (price momentum, position in range, short-term return and volatility). For gold, silver and oil the reading describes trend strength (Very Weak to Very Strong), not fear or greed.</p>
 {cta("markets", "Want to invest?")}<p class="note">{esc(DISC_FUT)}</p><p class="note">{esc(DISC_MARKET)}</p>"""
@@ -938,7 +944,7 @@ Prices refresh about every 15 minutes while each market is open. Open any market
 
 def g_frames_table(a):
     rows = ""
-    for tf in GTFS:
+    for tf in frames_for(a):
         m = G["moods"][a["slug"]].get(tf)
         if m:
             k = f"q|{a['slug']}|{tf}"
@@ -1323,7 +1329,7 @@ def run_live_globals(out, now, done):
             out["series"][slug] = x["series"]
         local = datetime.fromtimestamp(x["rt"] + x["off"], timezone.utc).strftime("%Y-%m-%d")
         gm = out["gm"].setdefault(slug, {})
-        for tf in GTFS:
+        for tf in frames_for(a):
             src = cache_get(f"yahoo_{slug}" + ("" if tf == "daily" else f"_{tf}"))
             if not src:
                 continue
