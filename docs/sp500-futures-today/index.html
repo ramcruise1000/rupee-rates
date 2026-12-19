@@ -32,12 +32,12 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 <div class="big"><span data-l="g|sp500-futures|last" data-f="num">7,373.00</span></div>
 <p><span class="up" data-l="g|sp500-futures|pct" data-f="pct">+2.46%</span> (<span data-l="g|sp500-futures|chg" data-f="chg">+176.75</span>) vs previous day</p>
 <div class="mut">52-week range: 6,388.25 to 7,874.00</div></div>
-<div class="card lc" hidden><strong>Latest session (live)</strong><svg class="chart" data-lchart="s|sp500-futures" viewBox="0 0 760 220" role="img" aria-label="Latest session (live)"><polyline class="lp" fill="none" stroke="currentColor" stroke-width="2" points="" style="color:var(--acc)"/><text class="lh" x="28" y="14" font-size="12" fill="currentColor"></text><text class="ll" x="28" y="214" font-size="12" fill="currentColor"></text><text class="lt" x="732" y="214" font-size="12" text-anchor="end" fill="currentColor"></text></svg><div class="mut">Updates about every 15 minutes while the feed is open; delayed data.</div></div>
+<div class="card lc" hidden><strong>Latest session (live)</strong><svg class="chart" data-lchart="s|sp500-futures" data-dp="2" viewBox="0 0 760 220" role="img" aria-label="Latest session (live)"><polyline class="lp" fill="none" stroke="currentColor" stroke-width="2" points="" style="color:var(--acc)"/><text class="lh" x="28" y="14" font-size="12" fill="currentColor"></text><text class="ll" x="28" y="214" font-size="12" fill="currentColor"></text><text class="lt" x="732" y="214" font-size="12" text-anchor="end" fill="currentColor"></text></svg><div class="mut">Updates about every 15 minutes while the feed is open; delayed data.</div></div>
 <h2>S&amp;P 500 Futures Market Mood (our own estimate)</h2>
 <div class="card"><svg class="gauge" data-gauge="q|sp500-futures|daily" viewBox="0 0 700 90" role="img" aria-label="Market Mood 57 out of 100"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#c0392b"/><stop offset=".5" stop-color="#e5b53b"/><stop offset="1" stop-color="#0b8a4a"/></linearGradient></defs><rect x="20" y="30" width="660" height="18" rx="9" fill="url(#g)"/><polygon class="gp" points="384.6,22 402.6,22 393.6,36" fill="currentColor"/><text class="gt" x="393.6" y="16" font-size="15" font-weight="700" text-anchor="middle" fill="currentColor">57</text><text x="20" y="72" font-size="12" fill="currentColor">Extreme fear</text><text x="680" y="72" font-size="12" text-anchor="end" fill="currentColor">Extreme greed</text></svg>
 <p class="big"><span data-l="q|sp500-futures|daily|score" data-f="n0">57</span> / 100 &middot; <span data-l="q|sp500-futures|daily|label" data-f="txt">Neutral</span></p>
 <div class="mut">Daily view as of 2026-12-18. Low readings mean fear, high readings mean greed.</div></div>
-<h3>All time frames</h3><table><thead><tr><th>Time frame</th><th class="n">Score</th><th>Reading</th></tr></thead><tbody><tr><td>Hourly</td><td class="n"><span data-l="q|sp500-futures|hourly|score" data-f="n0">66</span></td><td><span data-l="q|sp500-futures|hourly|label" data-f="txt">Greed</span></td></tr><tr><td>Daily</td><td class="n"><span data-l="q|sp500-futures|daily|score" data-f="n0">57</span></td><td><span data-l="q|sp500-futures|daily|label" data-f="txt">Neutral</span></td></tr><tr><td>Weekly</td><td class="n"><span data-l="q|sp500-futures|weekly|score" data-f="n0">46</span></td><td><span data-l="q|sp500-futures|weekly|label" data-f="txt">Neutral</span></td></tr><tr><td>Monthly</td><td class="n"><span data-l="q|sp500-futures|monthly|score" data-f="n0">57</span></td><td><span data-l="q|sp500-futures|monthly|label" data-f="txt">Neutral</span></td></tr></tbody></table>
+<h3>All time frames</h3><table><thead><tr><th>Time frame</th><th class="n">Score</th><th>Reading</th></tr></thead><tbody><tr><td>15-Minute</td><td class="n"><span data-l="q|sp500-futures|15min|score" data-f="n0">73</span></td><td><span data-l="q|sp500-futures|15min|label" data-f="txt">Greed</span></td></tr><tr><td>Hourly</td><td class="n"><span data-l="q|sp500-futures|hourly|score" data-f="n0">66</span></td><td><span data-l="q|sp500-futures|hourly|label" data-f="txt">Greed</span></td></tr><tr><td>Daily</td><td class="n"><span data-l="q|sp500-futures|daily|score" data-f="n0">57</span></td><td><span data-l="q|sp500-futures|daily|label" data-f="txt">Neutral</span></td></tr><tr><td>Weekly</td><td class="n"><span data-l="q|sp500-futures|weekly|score" data-f="n0">46</span></td><td><span data-l="q|sp500-futures|weekly|label" data-f="txt">Neutral</span></td></tr><tr><td>Monthly</td><td class="n"><span data-l="q|sp500-futures|monthly|score" data-f="n0">57</span></td><td><span data-l="q|sp500-futures|monthly|label" data-f="txt">Neutral</span></td></tr></tbody></table>
 <h3>What goes into the daily score</h3>
 <table><thead><tr><th>Component</th><th class="n">Score (0-100)</th></tr></thead><tbody><tr><td>Momentum (price vs 50-day average, volatility-adjusted)</td><td class="n">48</td></tr><tr><td>Price strength (position in 52-week range)</td><td class="n">66</td></tr><tr><td>Short-term return (last 5 days, volatility-adjusted)</td><td class="n">68</td></tr><tr><td>Calm vs turbulent (recent vs normal volatility, inverted)</td><td class="n">44</td></tr></tbody></table>
 <p>The score is the equal-weighted average of these components. Zones: below 20, 20-40, 40-60, 60-80, above 80. Moves are measured relative to the asset's own volatility so the same method works across markets. It is not an official index.</p>
@@ -56,13 +56,14 @@ function usd(v){return v>=1?v.toLocaleString('en-US',{minimumFractionDigits:2,ma
 function inr(v){return v>=1?grp(v,2):v.toFixed(4);}
 function zb(v){return 'hsla('+Math.round(Math.max(0,Math.min(100,v))*1.2)+',65%,45%,.28)';}
 function fmt(f,v){
+ var m=/^(num|chg)(\d?)$/.exec(f);
+ if(m){var dp=m[2]===''?2:+m[2],o={minimumFractionDigits:dp,maximumFractionDigits:dp};
+  return m[1]==='num'?v.toLocaleString('en-US',o):(v>=0?'+':'-')+Math.abs(v).toLocaleString('en-US',o);}
  if(f==='usd')return '$'+usd(v);
  if(f==='inr')return '\u20B9'+inr(v);
  if(f==='idx')return grp(v,2);
- if(f==='chg')return (v>=0?'+':'-')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  if(f==='pct')return (v>=0?'+':'')+v.toFixed(2)+'%';
  if(f==='n0')return String(Math.round(v));
- if(f==='num')return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  return String(v);
 }
 function get(d,k){
@@ -84,10 +85,12 @@ function gauge(svg,score){
  var a=svg.getAttribute('aria-label')||'';
  svg.setAttribute('aria-label',a.replace(/\d+ out of 100/,Math.round(score)+' out of 100'));
 }
-function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+var DP=2;
+function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:DP,maximumFractionDigits:DP});}
 function tm(t){return new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});}
 function draw(svg,s){
  var v=s&&s.v;if(!v||v.length<2)return;
+ DP=+(svg.getAttribute('data-dp')||2);
  var W=760,H=220,P=28,lo=Math.min.apply(null,v),hi=Math.max.apply(null,v),sp=(hi-lo)||1,pts=[];
  for(var i=0;i<v.length;i++){pts.push((P+i*(W-2*P)/(v.length-1)).toFixed(1)+','+(H-P-(v[i]-lo)/sp*(H-2*P)).toFixed(1));}
  var q=function(c){return svg.querySelector(c);};
