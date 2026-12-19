@@ -508,7 +508,7 @@ CSS = """
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
-nav a{margin-left:14px;font-size:.95rem}
+nav{display:flex;flex-wrap:wrap;gap:2px 14px}nav a{font-size:.95rem}
 h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;margin:1.6em 0 .4em}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
@@ -521,7 +521,7 @@ th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;
 .cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
 .note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
 input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
-svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
 """
 
 DISC_AFF = ("Some links on this site are affiliate links. If you use them we may earn a commission "
@@ -545,6 +545,7 @@ var SRC="__LIVE_URL__";
 function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
 function usd(v){return v>=1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v.toFixed(6).replace(/0+$/,'').replace(/\.$/,'');}
 function inr(v){return v>=1?grp(v,2):v.toFixed(4);}
+function zb(v){return 'hsla('+Math.round(Math.max(0,Math.min(100,v))*1.2)+',65%,45%,.28)';}
 function fmt(f,v){
  if(f==='usd')return '$'+usd(v);
  if(f==='inr')return '\u20B9'+inr(v);
@@ -595,6 +596,7 @@ function apply(d){
   if(v==null||v!==v)return;
   var f=el.getAttribute('data-f');
   el.textContent=fmt(f,v);
+  if(el.classList.contains('zc'))el.style.background=zb(v);
   if(f==='pct'){el.classList.toggle('up',v>=0);el.classList.toggle('down',v<0);}
  });
  var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
@@ -902,10 +904,10 @@ def g_by_group():
 def g_mood_cells(a, tf="daily"):
     m = G["moods"].get(a["slug"], {}).get(tf)
     if not m:
-        return '<td class="n">-</td><td></td>'
+        return '<td class="n">-</td><td class="rd"></td>'
     k = f"q|{a['slug']}|{tf}"
     return (f'<td class="n">{live(k + "|score", "n0", format(m["score"], ".0f"))}</td>'
-            f'<td>{live(k + "|label", "txt", esc(m["label"]))}</td>')
+            f'<td class="rd">{live(k + "|label", "txt", esc(m["label"]))}</td>')
 
 
 def g_row(a, with_unit=False):
@@ -917,7 +919,7 @@ def g_row(a, with_unit=False):
             f'<td class="n">{pct_html(m["pct"], k + "|pct")}</td>{g_mood_cells(a)}</tr>')
 
 
-G_HEAD = '<thead><tr><th>Market</th><th class="n">Price</th><th class="n">Day</th><th class="n">Mood</th><th>Reading</th></tr></thead>'
+G_HEAD = '<thead><tr><th>Market</th><th class="n">Price</th><th class="n">Day</th><th class="n">Mood</th><th class="rd">Reading</th></tr></thead>'
 
 
 def g_gauge(a, score, key):
@@ -1047,7 +1049,7 @@ def crypto_hub(coins, fng, usd_inr, today):
              'Source: <a rel="nofollow noopener" target="_blank" href="https://alternative.me/crypto/fear-and-greed-index/">alternative.me</a></p></div>')
     gm = "".join(global_mood_block(c["id"]) for c in coins)
     body = f"""<h1>Crypto prices today in USD and INR</h1>{f}{gm}
-<table><thead><tr><th>#</th><th>Coin</th><th class="n">USD</th><th class="n">INR</th><th class="n">24h</th><th class="n">7d</th></tr></thead><tbody>{rows}</tbody></table>
+<div class="mbw"><table><thead><tr><th>#</th><th>Coin</th><th class="n">USD</th><th class="n">INR</th><th class="n">24h</th><th class="n">7d</th></tr></thead><tbody>{rows}</tbody></table></div>
 <p class="mut">Prices from CoinPaprika, refreshed about every 15 minutes. INR = USD price x the day's USD/INR reference rate.</p>
 {cta("crypto", "Buying crypto in India?")}<p class="note">{esc(DISC_MARKET)}</p>"""
     return page("Crypto prices today in INR and USD: Bitcoin, Ethereum and more",
@@ -1097,6 +1099,55 @@ def fng_page(fng, today):
                 "crypto-fear-greed-index/", body, today, faq_ld(faq))
 
 
+def zone_bg(score):
+    return f"hsla({round(clip(score) * 1.2)},65%,45%,.28)"
+
+
+MB_COLS = [("15min", "15m"), ("hourly", "1H"), ("daily", "1D"), ("weekly", "1W"), ("monthly", "1M")]
+
+
+def mood_board(moods, fng):
+    """One table: every market's mood on every time frame, colour-coded and live. Shown first on the home page."""
+    rows = []   # (link, name, {tf: (key_prefix, mood)}, daily label key)
+
+    def cell(key, m):
+        if not m:
+            return '<td class="n mut">-</td>'
+        return (f'<td class="zc" style="background:{zone_bg(m["score"])}" data-l="{esc(key + "|score")}" data-f="n0">'
+                f'{m["score"]:.0f}</td>')
+
+    def row(href, name, frames, label_key, dm):
+        cells = "".join(cell(frames[tf][0], frames[tf][1]) if tf in frames else '<td class="n mut">-</td>' for tf, _ in MB_COLS)
+        lab = live(label_key + "|label", "txt", esc(dm["label"])) if dm else ""
+        return f'<tr><td><a href="{href}">{esc(name)}</a></td>{cells}<td class="rd">{lab}</td></tr>'
+
+    out = ""
+    if moods:
+        fr = {tf: (f"m|{tf}", m) for tf, m in moods.items()}
+        out += row(url(TFS["daily"]["slug"] + "/"), "India (Nifty 50)", fr, "m|daily", moods.get("daily"))
+    for g, items in g_by_group():
+        for a in items:
+            mm = G["moods"].get(a["slug"], {})
+            fr = {tf: (f"q|{a['slug']}|{tf}", m) for tf, m in mm.items()}
+            out += row(url(a["slug"] + "-today/"), a["name"], fr, f"q|{a['slug']}|daily", mm.get("daily"))
+    if fng:
+        cur = fng[-1]
+        fm = {"score": cur["v"], "label": cur["c"]}
+        out += (f'<tr><td><a href="{url("crypto-fear-greed-index/")}">Crypto Fear &amp; Greed (alternative.me)</a></td>'
+                '<td class="n mut">-</td><td class="n mut">-</td>'
+                f'<td class="zc" style="background:{zone_bg(cur["v"])}">{cur["v"]}</td>'
+                '<td class="n mut">-</td><td class="n mut">-</td>'
+                f'<td class="rd">{esc(fm["label"])}</td></tr>')
+    if not out:
+        return ""
+    heads = "".join(f'<th class="n">{h}</th>' for _, h in MB_COLS)
+    return ('<h2 style="margin-top:.6em">Market mood across all markets</h2><div class="mbw"><table class="mb"><thead><tr><th>Market</th>' + heads +
+            f'<th class="rd">Daily reading</th></tr></thead><tbody>{out}</tbody></table></div>'
+            '<p class="mut">Scores run 0 to 100 and update live: below 40 is fear (or weak trend), above 60 is greed (or strong trend). '
+            'Columns are 15-minute, hourly, daily, weekly and monthly views; a dash means not available for that market '
+            '(15-minute is crypto and India only; Indian intraday scores move only in market hours). Our own estimate, not advice; gold, silver and oil show trend strength.</p>')
+
+
 # ================================================================ home + static
 def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
     blocks = []
@@ -1105,7 +1156,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
     if fng:
         blocks.append(f'<div class="card"><strong>Crypto Fear &amp; Greed</strong>{gauge(fng[-1]["v"], "Crypto Fear and Greed")}'
                       f'<p>{fng[-1]["v"]}/100: <strong>{esc(fng[-1]["c"])}</strong> &middot; <a href="{url("crypto-fear-greed-index/")}">details</a></p></div>')
-    sections = f'<div class="two">{"".join(blocks)}</div>' if blocks else ""
+    sections = mood_board(moods, fng)
     mk = ""
     if markets:
         rows = ""
@@ -1137,8 +1188,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
                          f'<td><a href="{url(send_slug(c) + "/")}">Send from {esc(c["country"])}</a></td></tr>')
         fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
-    body = f"""<h1>{esc(CONFIG['tagline'])}</h1>
-<p>One page for the numbers Indian savers and NRIs check every day: market levels, sentiment, crypto and rupee exchange rates.</p>
+    body = f"""<h1 class="hm">Market mood and live prices: India, US, commodities, crypto</h1>
 {sections}{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
 <p class="note">{esc(DISC_MARKET)}</p>"""
     return page(f"{SITE}: INR exchange rates, Indian market levels, crypto and market mood",
