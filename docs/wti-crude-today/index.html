@@ -10,7 +10,7 @@
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
-nav a{margin-left:14px;font-size:.95rem}
+nav{display:flex;flex-wrap:wrap;gap:2px 14px}nav a{font-size:.95rem}
 h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;margin:1.6em 0 .4em}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
@@ -23,7 +23,7 @@ th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;
 .cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
 .note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
 input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
-svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
 </style><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the WTI Crude Oil price today?", "acceptedAnswer": {"@type": "Answer", "text": "The latest WTI Crude Oil price recorded for 2026-12-18 is 81.05 (USD per barrel), -0.56% from the previous day. The page refreshes about every 15 minutes while the market is open."}}, {"@type": "Question", "name": "What is the WTI Crude Oil trend strength?", "acceptedAnswer": {"@type": "Answer", "text": "A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index."}}, {"@type": "Question", "name": "Is this live WTI Crude Oil data?", "acceptedAnswer": {"@type": "Answer", "text": "It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices."}}]}</script></head><body>
 <header><a class="brand" href="/rupee-rates/">RemitRate India</a><nav><a href="/rupee-rates/markets/">Markets</a><a href="/rupee-rates/india-market-mood/">Mood</a><a href="/rupee-rates/global-markets/">Global</a><a href="/rupee-rates/crypto/">Crypto</a><a href="/rupee-rates/#rates">Rates</a><a href="/rupee-rates/about/">About</a><a href="/rupee-rates/privacy/">Privacy</a></nav></header>
 <div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> prices updated <span id="live-t"></span>. Crypto, global and Indian market prices refresh automatically; exchange rates update daily.</div>
@@ -54,6 +54,7 @@ var SRC="/rupee-rates/live.json";
 function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
 function usd(v){return v>=1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v.toFixed(6).replace(/0+$/,'').replace(/\.$/,'');}
 function inr(v){return v>=1?grp(v,2):v.toFixed(4);}
+function zb(v){return 'hsla('+Math.round(Math.max(0,Math.min(100,v))*1.2)+',65%,45%,.28)';}
 function fmt(f,v){
  if(f==='usd')return '$'+usd(v);
  if(f==='inr')return '\u20B9'+inr(v);
@@ -104,6 +105,7 @@ function apply(d){
   if(v==null||v!==v)return;
   var f=el.getAttribute('data-f');
   el.textContent=fmt(f,v);
+  if(el.classList.contains('zc'))el.style.background=zb(v);
   if(f==='pct'){el.classList.toggle('up',v>=0);el.classList.toggle('down',v<0);}
  });
  var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
