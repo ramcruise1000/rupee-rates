@@ -81,6 +81,8 @@ for slug, (lvl, vol) in GA.items():
     end = [c for c in d["chart"]["result"][0]["indicators"]["quote"][0]["close"] if c][-1]
     w(f"yahoo_{slug}.json", d)
     w(f"yahoo_{slug}_hourly.json", series(lvl, vol / 4, n=700, step=3600, end=end))
+    if slug in ("bitcoin", "ethereum"):
+        w(f"yahoo_{slug}_15min.json", series(lvl, vol / 8, n=2800, step=900, end=end))
     w(f"yahoo_{slug}_weekly.json", series(lvl * .6, vol * 2.2, n=260, step=7 * 86400, end=end))
     w(f"yahoo_{slug}_monthly.json", series(lvl * .3, vol * 4.5, n=120, step=30 * 86400, end=end))
 print("fixtures written to", out)
