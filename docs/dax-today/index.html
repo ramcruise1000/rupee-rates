@@ -23,7 +23,16 @@ th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;
 .cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
 .note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
 input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
-svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mtabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mtab{font:inherit;font-weight:600;padding:8px 16px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}
+.mtab[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}.mgh{grid-column:1/-1;margin:.9em 0 0;font-size:1rem;color:var(--mut)}
+.mc{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--card)}
+.mc.off{opacity:.55}.mc .mn{font-weight:600;font-size:.92rem;line-height:1.25;min-height:2.3em}.mc .ms{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mc .mv{font-size:2rem;font-weight:800;line-height:1.1}.mc .ml{font-size:.85rem;font-weight:600}
+.mbar{position:relative;height:8px;border-radius:99px;margin:8px 0 6px;background:linear-gradient(90deg,hsl(0,65%,45%),hsl(60,65%,45%),hsl(120,65%,45%))}
+.mbar .mk{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:2px solid #222;transition:left .6s}
+.sp{display:block;width:100%;height:34px}.mf[hidden]{display:none}h1.hm{font-size:1.35rem}
+.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
 </style><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the DAX price today?", "acceptedAnswer": {"@type": "Answer", "text": "The latest DAX price recorded for 2026-12-21 is 25,786.97 (index points), +1.26% from the previous day. The page refreshes about every 15 minutes while the market is open."}}, {"@type": "Question", "name": "What is the DAX market mood?", "acceptedAnswer": {"@type": "Answer", "text": "A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index."}}, {"@type": "Question", "name": "Is this live DAX data?", "acceptedAnswer": {"@type": "Answer", "text": "It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices."}}]}</script></head><body>
 <header><a class="brand" href="/rupee-rates/">RemitRate India</a><nav><a href="/rupee-rates/markets/">Markets</a><a href="/rupee-rates/india-market-mood/">Mood</a><a href="/rupee-rates/global-markets/">Global</a><a href="/rupee-rates/crypto/">Crypto</a><a href="/rupee-rates/#rates">Rates</a><a href="/rupee-rates/about/">About</a><a href="/rupee-rates/privacy/">Privacy</a></nav></header>
 <div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> prices updated <span id="live-t"></span>. Crypto, global and Indian market prices refresh automatically; exchange rates update daily.</div>
@@ -46,9 +55,9 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 <p class="note">Futures, commodity and crypto prices are delayed and come from an unofficial free data feed; they can be wrong, late or missing. Futures are the front-month contract, so charts can jump when the contract rolls. Futures and crypto are leveraged or highly volatile and can cause large losses. Our scores are our own estimate, not advice.</p><h2>FAQ</h2><h3>What is the DAX price today?</h3><p>The latest DAX price recorded for 2026-12-21 is 25,786.97 (index points), +1.26% from the previous day. The page refreshes about every 15 minutes while the market is open.</p><h3>What is the DAX market mood?</h3><p>A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index.</p><h3>Is this live DAX data?</h3><p>It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices.</p>
 <p><a href="/rupee-rates/global-markets/">All global markets</a></p></main>
 <footer><p>Some links on this site are affiliate links. If you use them we may earn a commission at no extra cost to you. Exchange rates shown are mid-market reference rates, not an offer; the rate and fees a provider gives you will differ.</p><p>This site is not a SEBI-registered investment adviser or research analyst. Nothing here is a recommendation to buy or sell. Index levels are end-of-day or delayed and may contain errors; verify on the exchange before acting. Crypto is unregulated in India and carries high risk, including tax and TDS obligations.</p>
-<p>&copy; 2026 RemitRate India. Data refreshed 21 Dec 2026.</p></footer><script>
+<p>&copy; 2026 RemitRate India. Data refreshed 22 Dec 2026.</p></footer><script>
 (function(){
-var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart]');
+var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart],[data-bar],[data-zc]');
 if(!els.length)return;
 var SRC="/rupee-rates/live.json";
 function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
@@ -102,6 +111,10 @@ function apply(d){
  els.forEach(function(el){
   var lc=el.getAttribute('data-lchart');
   if(lc){draw(el,get(d,lc));return;}
+  var bk=el.getAttribute('data-bar');
+  if(bk){var bv=get(d,bk+'|score');if(bv!=null&&bv===bv)el.style.left=Math.max(0,Math.min(100,bv))+'%';return;}
+  var zk=el.getAttribute('data-zc');
+  if(zk){var zv=get(d,zk+'|score');if(zv!=null&&zv===zv)el.style.background=zb(zv);return;}
   var g=el.getAttribute('data-gauge');
   if(g){var s=get(d,g+'|score');if(s!=null)gauge(el,s);return;}
   var v=get(d,el.getAttribute('data-l'));
