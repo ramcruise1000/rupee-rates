@@ -556,7 +556,16 @@ th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;
 .cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
 .note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
 input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
-svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mtabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mtab{font:inherit;font-weight:600;padding:8px 16px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}
+.mtab[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}.mgh{grid-column:1/-1;margin:.9em 0 0;font-size:1rem;color:var(--mut)}
+.mc{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--card)}
+.mc.off{opacity:.55}.mc .mn{font-weight:600;font-size:.92rem;line-height:1.25;min-height:2.3em}.mc .ms{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mc .mv{font-size:2rem;font-weight:800;line-height:1.1}.mc .ml{font-size:.85rem;font-weight:600}
+.mbar{position:relative;height:8px;border-radius:99px;margin:8px 0 6px;background:linear-gradient(90deg,hsl(0,65%,45%),hsl(60,65%,45%),hsl(120,65%,45%))}
+.mbar .mk{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:2px solid #222;transition:left .6s}
+.sp{display:block;width:100%;height:34px}.mf[hidden]{display:none}h1.hm{font-size:1.35rem}
+.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
 """
 
 DISC_AFF = ("Some links on this site are affiliate links. If you use them we may earn a commission "
@@ -574,7 +583,7 @@ DISC_RATE = ("Exchange rates shown are mid-market reference rates, not an offer;
 
 LIVE_JS = r"""
 (function(){
-var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart]');
+var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart],[data-bar],[data-zc]');
 if(!els.length)return;
 var SRC="__LIVE_URL__";
 function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
@@ -628,6 +637,10 @@ function apply(d){
  els.forEach(function(el){
   var lc=el.getAttribute('data-lchart');
   if(lc){draw(el,get(d,lc));return;}
+  var bk=el.getAttribute('data-bar');
+  if(bk){var bv=get(d,bk+'|score');if(bv!=null&&bv===bv)el.style.left=Math.max(0,Math.min(100,bv))+'%';return;}
+  var zk=el.getAttribute('data-zc');
+  if(zk){var zv=get(d,zk+'|score');if(zv!=null&&zv===zv)el.style.background=zb(zv);return;}
   var g=el.getAttribute('data-gauge');
   if(g){var s=get(d,g+'|score');if(s!=null)gauge(el,s);return;}
   var v=get(d,el.getAttribute('data-l'));
@@ -1191,7 +1204,7 @@ def mood_board(moods, fng):
     heads = "".join(f'<th class="n">{h}</th>' for _, h in MB_COLS)
     warn = (f'<p class="note">No data in the last build for: {esc(", ".join(missing))}. The data feed failed or blocked the request; '
             'the next scheduled run tries again.</p>') if missing else ""
-    return ('<h2 style="margin-top:.6em">Market mood across all markets</h2><div class="mbw"><table class="mb"><thead><tr><th>Market</th>' + heads +
+    return ('<h2>All time frames at a glance</h2><div class="mbw"><table class="mb"><thead><tr><th>Market</th>' + heads +
             f'<th class="rd">Daily reading</th></tr></thead><tbody>{out}</tbody></table></div>{warn}'
             '<p class="mut">Scores run 0 to 100 and update live: below 40 is fear (or weak trend), above 60 is greed (or strong trend). '
             'Columns are 15-minute, hourly, daily, weekly and monthly views. Crypto updates around the clock; other markets update while they are open '
@@ -1199,14 +1212,87 @@ def mood_board(moods, fng):
             'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
 
 
+MF_NOTE = {"15min": "Built from 15-minute bars. The fastest to change; markets that are closed hold their last reading.",
+           "hourly": "Built from hourly bars: the mood over the last day or two.",
+           "daily": "Built from daily closes: the mood over the last few weeks.",
+           "weekly": "Built from weekly bars: the mood over the last few months.",
+           "monthly": "Built from monthly bars: the long-term mood."}
+
+
+def spark(vals, score):
+    vals = vals[-60:]
+    if len(vals) < 2:
+        return ""
+    W, H = 120, 34
+    pts = " ".join(f"{i * W / (len(vals) - 1):.1f},{H - 2 - clip(v) / 100 * (H - 4):.1f}" for i, v in enumerate(vals))
+    col = f"hsl({round(clip(score) * 1.2)},65%,40%)"
+    return (f'<svg class="sp" viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">'
+            f'<line x1="0" x2="{W}" y1="{H / 2}" y2="{H / 2}" stroke="currentColor" stroke-opacity=".2"/>'
+            f'<polyline fill="none" stroke="{col}" stroke-width="2" vector-effect="non-scaling-stroke" points="{pts}"/></svg>')
+
+
+def mood_card_tile(name, href, key, m):
+    if not m:
+        return f'<div class="mc off"><div class="mn">{esc(name)}</div><div class="mut">No data</div></div>'
+    sc = m["score"]
+    lv = (lambda suffix, f, txt: live(key + suffix, f, txt)) if key else (lambda suffix, f, txt: txt)
+    zc = f' data-zc="{esc(key)}"' if key else ""
+    bar = f' data-bar="{esc(key)}"' if key else ""
+    hist = [h[1] for h in m.get("hist", [])]
+    return (f'<a class="mc" href="{href}"{zc} style="background:{zone_bg(sc)}"><div class="mn">{esc(name)}</div>'
+            f'<div class="ms"><span class="mv">{lv("|score", "n0", format(sc, ".0f"))}</span>'
+            f'<span class="ml">{lv("|label", "txt", esc(m["label"]))}</span></div>'
+            f'<div class="mbar"><i class="mk"{bar} style="left:{clip(sc):.0f}%"></i></div>{spark(hist, sc)}</a>')
+
+
+def mood_hero(moods, fng):
+    """Time-frame tabs, then a colour-coded card (score, gauge bar, trend graph) for every market. Shown first on the home page."""
+    groups = []   # (title, [(name, href, key template or None, {tf: mood})])
+    if moods:
+        groups.append(("India", [("India (Nifty 50)", url(TFS["daily"]["slug"] + "/"), "m|{tf}", moods)]))
+    assets = global_assets() if global_on() else []
+    titles = BOARD_ORDER + [g for g in dict.fromkeys(a["group"] for a in assets) if g not in BOARD_ORDER]
+    for g in titles:
+        items = []
+        for a in [x for x in assets if x["group"] == g]:
+            mm = G["moods"].get(a["slug"], {})
+            items.append((a["name"], url(a["slug"] + "-today/") if mm else "", "q|" + a["slug"] + "|{tf}", mm))
+        if g == "Crypto" and fng:
+            cur = fng[-1]
+            items.append(("Crypto Fear & Greed (alternative.me)", url("crypto-fear-greed-index/"), None,
+                          {"daily": {"score": cur["v"], "label": cur["c"], "hist": [(r["d"], r["v"]) for r in fng]}}))
+        if items:
+            groups.append((g, items))
+    if not groups:
+        return ""
+    tabs = "".join(f'<button type="button" class="mtab" data-tf="{tf}" role="tab" aria-selected="{"true" if tf == "daily" else "false"}">{lab}</button>'
+                   for tf, lab in MB_COLS)
+    panes = ""
+    for tf, lab in MB_COLS:
+        cards = ""
+        for title, items in groups:
+            cards += f'<h3 class="mgh">{esc(title)}</h3>'
+            for name, href, kt, mm in items:
+                if kt is None and tf not in mm:
+                    continue
+                cards += mood_card_tile(name, href or url(""), kt.replace("{tf}", tf) if kt else None, mm.get(tf))
+        panes += (f'<div class="mf" data-tf="{tf}"{"" if tf == "daily" else " hidden"}>'
+                  f'<p class="mut">{esc(MF_NOTE[tf])}</p><div class="mgrid">{cards}</div></div>')
+    js = ("<script>(function(){var t=document.querySelectorAll('.mtab'),p=document.querySelectorAll('.mf');"
+          "function show(k){t.forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-tf')===k?'true':'false');});"
+          "p.forEach(function(x){x.hidden=x.getAttribute('data-tf')!==k;});try{localStorage.setItem('mf',k);}catch(e){}}"
+          "t.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-tf'));});});"
+          "var k='daily';try{k=localStorage.getItem('mf')||k;}catch(e){}"
+          "if(!document.querySelector('.mf[data-tf=\"'+k+'\"]'))k='daily';if(k!=='daily')show(k);})();</script>")
+    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}'
+            '<p class="mut">Score 0 to 100. Red is fear or weak, green is greed or strong. The line graph shows the recent history of the score. '
+            'Scores update live; the Fear and Greed card is a separate published index. Our own estimate, not advice; '
+            'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
+
+
 # ================================================================ home + static
 def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
-    blocks = []
-    if moods:
-        blocks.append(mood_card(moods))
-    if fng:
-        blocks.append(f'<div class="card"><strong>Crypto Fear &amp; Greed</strong>{gauge(fng[-1]["v"], "Crypto Fear and Greed")}'
-                      f'<p>{fng[-1]["v"]}/100: <strong>{esc(fng[-1]["c"])}</strong> &middot; <a href="{url("crypto-fear-greed-index/")}">details</a></p></div>')
+    hero = mood_hero(moods, fng)
     sections = mood_board(moods, fng)
     mk = ""
     if markets:
@@ -1239,8 +1325,8 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
                          f'<td><a href="{url(send_slug(c) + "/")}">Send from {esc(c["country"])}</a></td></tr>')
         fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
-    body = f"""<h1 class="hm">Market mood and live prices: India, US, commodities, crypto</h1>
-{sections}{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
+    body = f"""<h1 class="hm">Market mood across all markets</h1>
+{hero}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
 <p class="note">{esc(DISC_MARKET)}</p>"""
     return page(f"{SITE}: INR exchange rates, Indian market levels, crypto and market mood",
                 "Daily updated INR exchange rates, Nifty and Sensex levels, crypto prices in rupees and market mood scores.",
