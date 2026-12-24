@@ -1,31 +1,56 @@
 name: Live refresh
 
+# GitHub often delays or skips scheduled runs, and "every 15 minutes" is only a wish.
+# So each run stays alive for about 55 minutes and refreshes the prices itself every 15 minutes.
+# It is started twice an hour; the newest run always takes over from the older one,
+# so even if one start is skipped or late, the prices keep refreshing.
 on:
   schedule:
-    - cron: "*/15 * * * *"
-  workflow_dispatch: {}
+    - cron: "7 * * * *"
+    - cron: "37 * * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to keep refreshing (1 = refresh once and stop)"
+        default: "1"
 
 permissions:
   contents: write
 
 concurrency:
-  group: site-publish
-  cancel-in-progress: false
+  group: live-loop
+  cancel-in-progress: true   # a newer run replaces the older one
 
 jobs:
   live:
     runs-on: ubuntu-latest
+    timeout-minutes: 62
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Refresh live prices
-        run: python build.py --live
-      - name: Commit live.json
+      - name: Refresh live prices (repeats every 15 minutes)
+        env:
+          RUN_MINUTES: ${{ github.event_name == 'schedule' && '55' || inputs.minutes }}
         run: |
           git config user.name "rate-bot"
           git config user.email "rate-bot@users.noreply.github.com"
-          git add docs/live.json
-          git diff --cached --quiet || git commit -m "Live update"
-          git push
+          end=$(( $(date +%s) + RUN_MINUTES * 60 ))
+          while true; do
+            start=$(date +%s)
+            git pull --rebase --autostash -q || true
+            python build.py --live || echo "::warning::refresh failed this round"
+            git add docs/live.json
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Live update"
+              for i in 1 2 3; do
+                git push -q && break
+                git pull --rebase -X ours -q || git rebase --abort || true
+                sleep 5
+              done
+            fi
+            next=$(( start + 900 ))
+            [ "$next" -ge "$end" ] && break
+            sleep $(( next - $(date +%s) ))
+          done
