@@ -1,0 +1,15 @@
+name: Test data sources
+
+on:
+  workflow_dispatch: {}   # manual only: press Run workflow, then open the run and read the Summary
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test every price source
+        run: python build.py --probe
