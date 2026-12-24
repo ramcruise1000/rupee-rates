@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: "How long to keep refreshing (1 = refresh once and stop)"
+        description: "Minutes to keep refreshing (1 = once; 300 = five hours)"
         default: "1"
 
 permissions:
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 62
+    timeout-minutes: 350   # a manual run may ask for up to ~5 hours; scheduled runs stop after 55 minutes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
