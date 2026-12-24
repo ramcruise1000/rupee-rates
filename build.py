@@ -1464,14 +1464,27 @@ def with_live(series, price, tf, today):
 # (rupee pairs from the daily exchange rates; Bitcoin and Ethereum from the crypto source).
 # Both Yahoo and CNBC are unofficial public endpoints. Run the "Test data sources" workflow to see which work from GitHub.
 CNBC_MAP = {   # our slug -> CNBC symbol. A wrong or unknown symbol is simply skipped; edit here or add "cnbc" to a config entry.
-    "nifty-50": ".NSEI", "sensex": ".BSESN", "bank-nifty": ".NSEBANK", "india-vix": ".INDIAVIX",
-    "sp500-futures": "@ES.1", "nasdaq-futures": "@NQ.1", "dow-futures": "@YM.1",
+    "nifty-50": ".NSEI", "bank-nifty": ".NSEBANK",   # confirmed working by the source test
+    "sensex": [".BSESN", ".SENSEX", "IN:SENSEX"], "india-vix": [".INDIAVIX", ".NIFVIX", "IN:INDIAVIX"],
+    "sp500-futures": ["@SP.1", "@ES.1"], "nasdaq-futures": ["@ND.1", "@NQ.1"], "dow-futures": ["@DJ.1", "@YM.1"],
     "gold": "@GC.1", "silver": "@SI.1", "brent-crude": "@LCO.1", "wti-crude": "@CL.1",
     "ftse-100": ".FTSE", "dax": ".GDAXI", "nikkei-225": ".N225", "hang-seng": ".HSI",
     "dxy": ".DXY", "usd-inr-fx": "INR=", "eur-usd": "EUR=",
 }
 FX_DERIVE = {"usd-inr-fx": ("USD", None), "eur-inr-fx": ("EUR", None), "gbp-inr-fx": ("GBP", None), "eur-usd": ("EUR", "USD")}
 _CNBC = {}
+
+
+def cnbc_list(v):
+    return [] if not v else ([v] if isinstance(v, str) else list(v))
+
+
+def cnbc_pick(slug, override, table):
+    """First candidate CNBC symbol that the feed returned, as (symbol, quote) or (None, None)."""
+    for c in ([override] if override else cnbc_list(CNBC_MAP.get(slug))):
+        if c in table:
+            return c, table[c]
+    return None, None
 
 
 def _num(v):
@@ -1485,7 +1498,7 @@ def fetch_cnbc_all():
     """One batched request for every mapped symbol. Returns {cnbc symbol: (last, prev, epoch)}; cached for the run."""
     if _CNBC:
         return _CNBC
-    syms = sorted({v for v in CNBC_MAP.values()} | {a["cnbc"] for a in global_assets() if a.get("cnbc")}
+    syms = sorted({c for v in CNBC_MAP.values() for c in cnbc_list(v)} | {a["cnbc"] for a in global_assets() if a.get("cnbc")}
                   | {x["cnbc"] for x in CONFIG.get("indian_symbols", []) if x.get("cnbc")})
     if FIX:
         d = fixture("cnbc.json")
@@ -1527,10 +1540,9 @@ def get_quote(sym, slug, cnbc=None):
         return r
     except Exception as e:
         yerr = e
-    c = cnbc or CNBC_MAP.get(slug)
-    if c:
+    if cnbc or CNBC_MAP.get(slug):
         try:
-            q = fetch_cnbc_all().get(c)
+            _, q = cnbc_pick(slug, cnbc, fetch_cnbc_all())
             if q:
                 last, prev, ts = q
                 QX[slug] = {"series": None, "off": 0, "rt": ts, "src": "CNBC"}
@@ -1581,12 +1593,12 @@ def run_probe():
             ok_y += 1
         except Exception as e:
             y = f"FAIL ({str(e)[:40]})"
-        c = CNBC_MAP.get(slug)
-        if c and c in cn:
-            cc = f"OK {cn[c][0]:,.2f}"
+        c, q = cnbc_pick(slug, None, cn)
+        if q:
+            cc = f"OK {q[0]:,.2f} ({c}, as of {datetime.fromtimestamp(q[2], timezone.utc) + IST:%d %b %H:%M} IST)"
             ok_c += 1
         else:
-            cc = "no symbol" if not c else f"FAIL ({cn_err[:40] or 'symbol not returned'})"
+            cc = "no symbol" if not CNBC_MAP.get(slug) else f"FAIL ({cn_err[:40] or 'no candidate symbol returned'})"
         lines.append(f"| {name} | {y} | {cc} |")
         print(f"{name:32s} yahoo={y:28s} cnbc={cc}")
     summary = f"Yahoo worked for {ok_y}/{len(items)}; CNBC worked for {ok_c}/{len(items)}."
