@@ -38,3 +38,8 @@ them all. Gold, silver and oil show a trend-strength reading (Very Weak to Very 
 Change the list by adding `"global_assets"` to config.json (same fields as DEFAULT_GLOBAL_ASSETS in build.py).
 Data is the unofficial Yahoo Finance feed: delayed, may be blocked from GitHub servers, and the scores are our own
 untested calibration. Futures prices are front-month contracts; charts can jump when contracts roll.
+
+Update: currencies (USD/INR, EUR/INR, GBP/INR, DXY, EUR/USD) added to global assets; every global asset now has 15-minute, hourly, daily, weekly and monthly moods. The home page mood board lists every configured market and names any whose data failed. The build log prints `global markets: N/M loaded | missing: ...`.
+
+## Price sources and fallbacks
+Live prices try Yahoo Finance first, then CNBC's keyless quote feed (symbols in CNBC_MAP in build.py, or add "cnbc" to a config entry), then derived values (rupee pairs and EUR/USD from the daily exchange rates; Bitcoin and Ethereum from the crypto source). Each price shows its source on the page. Run the manual "Test data sources" workflow to see which sources work from GitHub's servers. CNBC and Yahoo are unofficial endpoints and can change or block without notice.

@@ -66,7 +66,7 @@ def yahoo_get(sym, rng, iv):
                     return json.loads(r.read().decode("utf-8"))
             except Exception as e:
                 err = e
-        time.sleep(1.5)
+        time.sleep(3)
     raise err
 
 
@@ -564,7 +564,7 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 .mc .mv{font-size:2rem;font-weight:800;line-height:1.1}.mc .ml{font-size:.85rem;font-weight:600}
 .mbar{position:relative;height:8px;border-radius:99px;margin:8px 0 6px;background:linear-gradient(90deg,hsl(0,65%,45%),hsl(60,65%,45%),hsl(120,65%,45%))}
 .mbar .mk{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:2px solid #222;transition:left .6s}
-.sp{display:block;width:100%;height:34px}.mf[hidden]{display:none}h1.hm{font-size:1.35rem}
+.stale{color:#c0392b;font-weight:600}.sp{display:block;width:100%;height:34px}.mf[hidden]{display:none}h1.hm{font-size:1.35rem}
 .mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
 """
 
@@ -583,7 +583,7 @@ DISC_RATE = ("Exchange rates shown are mid-market reference rates, not an offer;
 
 LIVE_JS = r"""
 (function(){
-var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart],[data-bar],[data-zc]');
+var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart],[data-bar],[data-zc],[data-asof],[data-ago]');
 if(!els.length)return;
 var SRC="__LIVE_URL__";
 function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
@@ -621,6 +621,7 @@ function gauge(svg,score){
  svg.setAttribute('aria-label',a.replace(/\d+ out of 100/,Math.round(score)+' out of 100'));
 }
 var DP=2;
+function ago(s){var m=Math.round((Date.now()/1000-s)/60);if(m<1)return 'just now';if(m<60)return m+' min ago';var h=Math.round(m/60);return h<48?h+' h ago':Math.round(h/24)+' days ago';}
 function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:DP,maximumFractionDigits:DP});}
 function tm(t){return new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});}
 function draw(svg,s){
@@ -637,6 +638,10 @@ function apply(d){
  els.forEach(function(el){
   var lc=el.getAttribute('data-lchart');
   if(lc){draw(el,get(d,lc));return;}
+  var ak=el.getAttribute('data-asof');
+  if(ak){var at=get(d,ak+'|t');if(at){var sr=get(d,ak+'|src');el.textContent='Price time '+tm(at)+' IST ('+ago(at)+')'+(sr?' \u00b7 source: '+sr:'');}return;}
+  var gk=el.getAttribute('data-ago');
+  if(gk){var gt=d.ts&&d.ts[gk];if(gt){el.textContent=ago(gt)+' ('+tm(gt)+' IST)';var mx=+el.getAttribute('data-max')||0;el.classList.toggle('stale',!!mx&&(Date.now()/1000-gt)/60>mx);}return;}
   var bk=el.getAttribute('data-bar');
   if(bk){var bv=get(d,bk+'|score');if(bv!=null&&bv===bv)el.style.left=Math.max(0,Math.min(100,bv))+'%';return;}
   var zk=el.getAttribute('data-zc');
@@ -651,7 +656,8 @@ function apply(d){
   if(f==='pct'){el.classList.toggle('up',v>=0);el.classList.toggle('down',v<0);}
  });
  var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
- if(bar&&t&&d.label){t.textContent=d.label;bar.hidden=false;}
+ if(bar&&t&&d.ts&&(d.ts.crypto||d.ts.global||d.ts.idx)){var pp=[];if(d.ts.crypto)pp.push('Crypto '+ago(d.ts.crypto));if(d.ts.global)pp.push('Global markets '+ago(d.ts.global)+(d.gfail&&d.gfail.length?' ('+d.gfail.length+' failing)':''));if(d.ts.idx)pp.push('Indian indices '+ago(d.ts.idx));t.textContent=pp.join(' \u00b7 ');bar.hidden=false;}
+ else if(bar&&t&&d.label){t.textContent='updated '+d.label;bar.hidden=false;}
 }
 function tick(){
  if(document.hidden)return;
@@ -685,7 +691,7 @@ def page(title, desc, path, body, today, jsonld=None):
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <style>{CSS}</style>{ads}{ld}</head><body>
 <header><a class="brand" href="{url('')}">{esc(SITE)}</a><nav>{navh}<a href="{url('about/')}">About</a><a href="{url('privacy/')}">Privacy</a></nav></header>
-<div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> prices updated <span id="live-t"></span>. Crypto, global and Indian market prices refresh automatically; exchange rates update daily.</div>
+<div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> <span id="live-t"></span>. Prices refresh automatically about every 15 minutes while each market is open; Indian indices only in Indian market hours; exchange rates daily.</div>
 <main>{body}</main>
 <footer><p>{esc(DISC_AFF)} {esc(DISC_RATE)}</p><p>{esc(DISC_MARKET)}</p>
 <p>&copy; {datetime.now(timezone.utc).year} {esc(SITE)}. Data refreshed {esc(today)}.</p></footer>{live_script()}</body></html>"""
@@ -844,7 +850,8 @@ def market_page(sym, mk, mood, today):
     body = f"""<h1>{esc(name)} today: level, change and 1-year chart</h1>
 <div class="card"><div class="mut">Delayed level. Last full close: {esc(m['date'])}</div><div class="big">{lv_last}</div>
 <p>{lv_pct} ({lv_chg} points) vs previous session</p>
-<div class="mut">52-week range: {indian(m['lo'])} to {indian(m['hi'])}</div></div>
+<div class="mut">52-week range: {indian(m['lo'])} to {indian(m['hi'])}</div>
+<div class="mut"><span data-asof="i|{slug}">Daily close {esc(m['date'])}</span></div></div>
 {live_chart("s|" + slug, "Today's session (live)")}
 <h2>{esc(name)} chart</h2><div class="card">{line_chart([(d, v) for d, v in mk['pts'][-250:]], f"{name} last year", indian)}</div>
 <h2>Trend</h2><ul>{trend}</ul>{extra}
@@ -854,6 +861,30 @@ def market_page(sym, mk, mood, today):
     return page(f"{name} today: latest level and chart ({m['date']})",
                 f"{name} latest close {indian(m['last'])} ({m['pct']:+.2f}%). 52-week range, trend and 1-year chart.",
                 f"{slug}-today/", body, today, faq_ld(faq))
+
+
+def data_status():
+    """Freshness table filled in live from live.json (data-ago). Shown at the bottom of the home page."""
+    rows = [("Crypto prices and crypto moods", "crypto", 90, "CoinPaprika, about every 15 minutes, all day"),
+            ("Global markets (futures, commodities, currencies, world indices)", "global", 0, "Yahoo Finance, about every 15 minutes while each market is open"),
+            ("Indian indices (Nifty, Sensex, Bank Nifty, VIX)", "idx", 0, "Yahoo Finance, Indian market hours only"),
+            ("Whole site rebuilt (rates, history, pages)", "build", 2160, "Daily")]
+    body = "".join(f'<tr><td>{esc(n)}<div class="mut">{esc(src)}</div></td><td class="n"><span data-ago="{k}" data-max="{mx}">waiting for live data</span></td></tr>'
+                   for n, k, mx, src in rows)
+    return ('<h2>Data status</h2><table><thead><tr><th>Feed</th><th class="n">Last updated</th></tr></thead>'
+            f'<tbody>{body}</tbody></table><p class="mut">If a time here is much older than expected, that feed failed on its last runs and the page is showing older values. '
+            'Futures, commodities and currencies pause at weekends; Indian indices pause outside market hours.</p>')
+
+
+def stale_note(markets):
+    """Visible warning when any Indian index feed failed and saved values are shown."""
+    bad = [x["slug"] for x in CONFIG["indian_symbols"] if f"yahoo_{x['slug']}" in STALE]
+    if not bad:
+        return ""
+    dates = sorted({markets[b]["pts"][-1][0] for b in bad if b in markets})
+    when = f" from {dates[0]}" if dates else ""
+    return ('<p class="note"><strong>Index data could not be refreshed in the last build.</strong> '
+            f'Showing saved values{when}. The next scheduled run tries again.</p>')
 
 
 def markets_hub(markets, moods, today):
@@ -869,7 +900,7 @@ def markets_hub(markets, moods, today):
                  f'<td class="n">{indian(m["lo"])} - {indian(m["hi"])}</td></tr>')
     mood_html = mood_card(moods) if moods else ""
     body = f"""<h1>Indian market levels today</h1>
-<p>Headline index levels, delayed and refreshed automatically during market hours, with 52-week ranges and one-year charts.</p>{mood_html}
+<p>Headline index levels, delayed and refreshed automatically during market hours, with 52-week ranges and one-year charts.</p>{stale_note(markets)}{mood_html}
 <table><thead><tr><th>Index</th><th class="n">Level</th><th class="n">Day</th><th class="n">52-week range</th></tr></thead><tbody>{rows}</tbody></table>
 {cta("markets", "Want to invest?")}<p class="note">{esc(DISC_MARKET)}</p>"""
     return page("Indian market levels today: Nifty 50, Sensex, Bank Nifty, India VIX",
@@ -1040,7 +1071,7 @@ def asset_page(a, today):
             f"A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index."),
            (f"Is this live {name} data?", "It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices.")]
     body = f"""<h1>{esc(name)} today: price, live chart and {esc(mn.lower())}</h1>
-<div class="card"><div class="mut">{esc(a['group'])} &middot; {esc(a['unit'])}. Delayed. Last daily bar: {esc(m['date'])}</div>
+<div class="card"><div class="mut">{esc(a['group'])} &middot; {esc(a['unit'])}. Delayed. <span data-asof="g|{slug}">Daily close {esc(m['date'])}</span></div>
 <div class="big">{live(k + '|last', lf(a, 'num'), gp(a, m['last']))}</div>
 <p>{pct_html(m['pct'], k + '|pct')} ({live(k + '|chg', lf(a, 'chg'), gp(a, m['chg'], True))}) vs previous day</p>
 <div class="mut">52-week range: {gp(a, m['lo'])} to {gp(a, m['hi'])}</div></div>
@@ -1304,7 +1335,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
                 rows += (f'<tr><td><a href="{url(s["slug"] + "-today/")}">{esc(s["name"])}</a></td>'
                          f'<td class="n">{live("i|" + s["slug"] + "|last", "idx", indian(m["last"]))}</td>'
                          f'<td class="n">{pct_html(m["pct"], "i|" + s["slug"] + "|pct")}</td></tr>')
-        mk = f'<h2>Indian markets</h2><table><thead><tr><th>Index</th><th class="n">Level</th><th class="n">Day</th></tr></thead><tbody>{rows}</tbody></table>'
+        mk = f'<h2>Indian markets</h2>{stale_note(markets)}<table><thead><tr><th>Index</th><th class="n">Level</th><th class="n">Day</th></tr></thead><tbody>{rows}</tbody></table>'
     cr = ""
     if coins:
         rows = "".join(f'<tr><td><a href="{url(coin_slug(c) + "/")}">{esc(c["name"])}</a></td>'
@@ -1327,7 +1358,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
     body = f"""<h1 class="hm">Market mood across all markets</h1>
 {hero}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
-<p class="note">{esc(DISC_MARKET)}</p>"""
+{data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
     return page(f"{SITE}: INR exchange rates, Indian market levels, crypto and market mood",
                 "Daily updated INR exchange rates, Nifty and Sensex levels, crypto prices in rupees and market mood scores.",
                 "", body, today)
@@ -1372,12 +1403,14 @@ def live_from_build(coins, markets, moods, usd_inr, now, prev=None):
         d["gl"][a["slug"]] = {"last": m["last"], "chg": m["chg"], "pct": m["pct"]}
         d["gm"][a["slug"]] = {tf: {"score": x["score"], "label": x["label"]} for tf, x in G["moods"].get(a["slug"], {}).items()}
     d["series"] = (prev or {}).get("series", {})
+    d["ts"] = dict((prev or {}).get("ts", {}))
+    d["ts"]["build"] = int(now.timestamp())
     return d
 
 
 def market_open(now):
     t = now + IST
-    return t.weekday() < 5 and (9, 0) <= (t.hour, t.minute) <= (16, 0)
+    return t.weekday() < 5 and (9, 0) <= (t.hour, t.minute) <= (18, 0)
 
 
 def yahoo_quote(sym, slug):
@@ -1385,6 +1418,7 @@ def yahoo_quote(sym, slug):
     if FIX:
         d = fixture(f"yahoo_{slug}.json")
     else:
+        time.sleep(0.4)
         d = yahoo_get(sym, "1d", "5m")
     meta = d["chart"]["result"][0].get("meta") or {}
     last = meta.get("regularMarketPrice")
@@ -1425,13 +1459,151 @@ def with_live(series, price, tf, today):
     return out
 
 
+# ================================================================ price source chain
+# Order tried for every live price: 1) Yahoo Finance, 2) CNBC quote feed (no key), 3) derived values
+# (rupee pairs from the daily exchange rates; Bitcoin and Ethereum from the crypto source).
+# Both Yahoo and CNBC are unofficial public endpoints. Run the "Test data sources" workflow to see which work from GitHub.
+CNBC_MAP = {   # our slug -> CNBC symbol. A wrong or unknown symbol is simply skipped; edit here or add "cnbc" to a config entry.
+    "nifty-50": ".NSEI", "sensex": ".BSESN", "bank-nifty": ".NSEBANK", "india-vix": ".INDIAVIX",
+    "sp500-futures": "@ES.1", "nasdaq-futures": "@NQ.1", "dow-futures": "@YM.1",
+    "gold": "@GC.1", "silver": "@SI.1", "brent-crude": "@LCO.1", "wti-crude": "@CL.1",
+    "ftse-100": ".FTSE", "dax": ".GDAXI", "nikkei-225": ".N225", "hang-seng": ".HSI",
+    "dxy": ".DXY", "usd-inr-fx": "INR=", "eur-usd": "EUR=",
+}
+FX_DERIVE = {"usd-inr-fx": ("USD", None), "eur-inr-fx": ("EUR", None), "gbp-inr-fx": ("GBP", None), "eur-usd": ("EUR", "USD")}
+_CNBC = {}
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", "").replace("%", "").replace("+", "").strip())
+    except Exception:
+        return None
+
+
+def fetch_cnbc_all():
+    """One batched request for every mapped symbol. Returns {cnbc symbol: (last, prev, epoch)}; cached for the run."""
+    if _CNBC:
+        return _CNBC
+    syms = sorted({v for v in CNBC_MAP.values()} | {a["cnbc"] for a in global_assets() if a.get("cnbc")}
+                  | {x["cnbc"] for x in CONFIG.get("indian_symbols", []) if x.get("cnbc")})
+    if FIX:
+        d = fixture("cnbc.json")
+    else:
+        url_ = ("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols="
+                + quote("|".join(syms), safe="|@.=") + "&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1")
+        req = urllib.request.Request(url_, headers=YUA)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode("utf-8"))
+    rows = (d or {}).get("FormattedQuoteResult", {}).get("FormattedQuote", [])
+    if isinstance(rows, dict):
+        rows = [rows]
+    for q in rows:
+        last = _num(q.get("last"))
+        if last is None or last <= 0:
+            continue
+        prev = _num(q.get("previous_day_closing"))
+        if prev is None and _num(q.get("change")) is not None:
+            prev = last - _num(q.get("change"))
+        ts = int(datetime.now(timezone.utc).timestamp())
+        lt = str(q.get("last_time") or "")
+        try:
+            if len(lt) > 5 and lt[-5] in "+-" and lt[-3] != ":":
+                lt = lt[:-2] + ":" + lt[-2:]
+            ts = int(datetime.fromisoformat(lt).timestamp())
+        except Exception:
+            pass
+        _CNBC[q.get("symbol")] = (last, prev if prev and prev > 0 else None, ts)
+    if not _CNBC:
+        raise RuntimeError("CNBC returned no usable quotes")
+    return _CNBC
+
+
+def get_quote(sym, slug, cnbc=None):
+    """(last, prev) from the first source that works; QX[slug] records the series, time and source used."""
+    try:
+        r = yahoo_quote(sym, slug)
+        QX.setdefault(slug, {})["src"] = "Yahoo Finance"
+        return r
+    except Exception as e:
+        yerr = e
+    c = cnbc or CNBC_MAP.get(slug)
+    if c:
+        try:
+            q = fetch_cnbc_all().get(c)
+            if q:
+                last, prev, ts = q
+                QX[slug] = {"series": None, "off": 0, "rt": ts, "src": "CNBC"}
+                print(f"[live {slug}] Yahoo failed, used CNBC", file=sys.stderr)
+                return last, prev
+        except Exception as e:
+            print(f"[live {slug}] CNBC also failed: {e}", file=sys.stderr)
+    raise yerr
+
+
+def derived_fx(slug):
+    """(last, prev, epoch) for a rupee or EUR/USD pair from the daily exchange-rate history, or None."""
+    spec = FX_DERIVE.get(slug)
+    hist = load_history()
+    days = sorted(hist)
+    if not spec or not days:
+        return None
+
+    def val(day):
+        h = hist[day]
+        a = h.get(spec[0])
+        b = h.get(spec[1]) if spec[1] else 1.0
+        return a / b if a and b else None
+
+    last = val(days[-1])
+    prev = val(days[-2]) if len(days) > 1 else None
+    if not last:
+        return None
+    ts = int(datetime.strptime(days[-1], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
+    return last, prev, ts
+
+
+def run_probe():
+    """Manual test of every source from this machine. Prints a table and writes it to the Actions summary."""
+    lines = ["| Market | Yahoo | CNBC |", "| --- | --- | --- |"]
+    items = [(x["symbol"], x["slug"], x["name"]) for x in CONFIG.get("indian_symbols", [])] + \
+            [(a["symbol"], a["slug"], a["name"]) for a in global_assets()]
+    try:
+        cn = fetch_cnbc_all()
+        cn_err = ""
+    except Exception as e:
+        cn, cn_err = {}, str(e)
+    ok_y = ok_c = 0
+    for sym, slug, name in items:
+        try:
+            last, _ = yahoo_quote(sym, slug)
+            y = f"OK {last:,.2f}"
+            ok_y += 1
+        except Exception as e:
+            y = f"FAIL ({str(e)[:40]})"
+        c = CNBC_MAP.get(slug)
+        if c and c in cn:
+            cc = f"OK {cn[c][0]:,.2f}"
+            ok_c += 1
+        else:
+            cc = "no symbol" if not c else f"FAIL ({cn_err[:40] or 'symbol not returned'})"
+        lines.append(f"| {name} | {y} | {cc} |")
+        print(f"{name:32s} yahoo={y:28s} cnbc={cc}")
+    summary = f"Yahoo worked for {ok_y}/{len(items)}; CNBC worked for {ok_c}/{len(items)}."
+    print(summary)
+    sp = os.environ.get("GITHUB_STEP_SUMMARY")
+    if sp:
+        with open(sp, "a", encoding="utf-8") as f:
+            f.write("## Data source test\n\n" + summary + "\n\n" + "\n".join(lines) + "\n")
+
+
 def run_live():
     """Light refresh: crypto prices always, Indian index prices and the mood only in market hours.
     Updates docs/live.json only; the pages themselves are rebuilt by the daily run."""
     now = datetime.now(timezone.utc)
     path = os.path.join(OUT, "live.json")
     cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-    out = {k: cur.get(k, {}) for k in ("crypto", "idx", "mood", "gl", "gm", "series")}
+    out = {k: cur.get(k, {}) for k in ("crypto", "idx", "mood", "gl", "gm", "series", "ts", "gfail")}
     out["usd_inr"] = cur.get("usd_inr")
     hist = load_history()
     if hist:
@@ -1442,15 +1614,17 @@ def run_live():
         try:
             out["crypto"] = {c["id"]: {"usd": c["usd"], "ch24": c["ch24"], "ch7d": c["ch7d"]} for c in fetch_crypto()}
             done.append("crypto")
+            out["ts"]["crypto"] = int(now.timestamp())
         except Exception as e:
             print("[live crypto] failed:", e, file=sys.stderr)
+            print("::warning::Crypto prices could not be refreshed in this run.")
 
     if MODS.get("indian_markets", True) and (market_open(now) or os.environ.get("REMIT_FORCE_OPEN")):
         today = (now + IST).date().isoformat()
         quotes = {}
         for s in CONFIG["indian_symbols"]:
             try:
-                quotes[s["slug"]] = yahoo_quote(s["symbol"], s["slug"])
+                quotes[s["slug"]] = get_quote(s["symbol"], s["slug"], s.get("cnbc"))
             except Exception as e:
                 print(f"[live {s['slug']}] failed:", e, file=sys.stderr)
         for slug, (last, prev) in quotes.items():
@@ -1459,6 +1633,8 @@ def run_live():
                 prev = earlier[-1] if earlier else None
             out["idx"][slug] = ({"last": last, "chg": last - prev, "pct": (last - prev) / prev * 100}
                                 if prev else {"last": last})
+            out["idx"][slug]["t"] = QX.get(slug, {}).get("rt", int(now.timestamp()))
+            out["idx"][slug]["src"] = QX.get(slug, {}).get("src", "Yahoo Finance")
         if "nifty-50" in quotes:
             for tf in [t for t in TFS if t in CONFIG.get("mood_timeframes", list(TFS))]:
                 sfx = "" if tf == "daily" else f"_{tf}"
@@ -1472,8 +1648,11 @@ def run_live():
                 r = mood_at([x[1] for x in ns], [x[1] for x in vs], tf)
                 if r:
                     out["mood"][tf] = {"score": round(r[0], 1), "label": mood_label(r[0])}
+        if not quotes:
+            print("::warning::Indian index prices could not be refreshed in this run (data feed failed).")
         if quotes:
             done.append("indices")
+            out["ts"]["idx"] = int(now.timestamp())
             for slug in quotes:
                 if QX.get(slug, {}).get("series"):
                     out["series"][slug] = QX[slug]["series"]
@@ -1497,23 +1676,43 @@ def run_live_globals(out, now, done):
     now_ist = (now + IST).strftime("%Y-%m-%d %H:%M")
     open_now = globals_open(now) or force
     got = 0
+    failed, yahoo_ok = [], 0
+    crypto_ok = "crypto" in done
     for a in global_assets():
         slug = a["slug"]
         if not (open_now or a["kind"] == "crypto"):
             continue
+        last = prev = x = None
         try:
-            last, prev = yahoo_quote(a["symbol"], slug)
+            last, prev = get_quote(a["symbol"], slug, a.get("cnbc"))
+            x = QX[slug]
         except Exception as e:
             print(f"[live {slug}] failed:", e, file=sys.stderr)
+        coin = out["crypto"].get(a.get("coin_id")) if (crypto_ok and a.get("coin_id")) else None
+        if coin and coin.get("usd"):
+            # Bitcoin and Ethereum use the CoinPaprika price already fetched, so they stay live even if Yahoo is blocked
+            last = coin["usd"]
+            prev = last / (1 + coin["ch24"] / 100) if coin.get("ch24") not in (None, -100) else prev
+            rt, off, src = int(now.timestamp()), 0, "crypto feed"
+        elif x:
+            rt, off = x["rt"], x["off"]
+            src = x.get("src", "Yahoo Finance")
+            yahoo_ok += 1
+        elif derived_fx(slug):
+            last, prev, rt = derived_fx(slug)
+            off, src = 0, "daily exchange rate"
+        else:
+            failed.append(a["name"])
             continue
-        x = QX[slug]
         if prev is None:
             dd = cache_get(f"yahoo_{slug}") or []
             prev = dd[-2][1] if len(dd) >= 2 else None
         out["gl"][slug] = {"last": last, "chg": last - prev, "pct": (last - prev) / prev * 100} if prev else {"last": last}
-        if x.get("series"):
+        out["gl"][slug]["t"] = rt
+        out["gl"][slug]["src"] = src
+        if x and x.get("series"):
             out["series"][slug] = x["series"]
-        local = datetime.fromtimestamp(x["rt"] + x["off"], timezone.utc).strftime("%Y-%m-%d")
+        local = datetime.fromtimestamp(rt + off, timezone.utc).strftime("%Y-%m-%d")
         gm = out["gm"].setdefault(slug, {})
         for tf in frames_for(a):
             src = cache_get(f"yahoo_{slug}" + ("" if tf == "daily" else f"_{tf}"))
@@ -1525,6 +1724,11 @@ def run_live_globals(out, now, done):
         got += 1
     if got:
         done.append("global")
+        if yahoo_ok:   # only a real Yahoo or CNBC quote counts as a fresh global feed
+            out["ts"]["global"] = int(now.timestamp())
+    out["gfail"] = failed
+    if failed:
+        print(f"::warning::Global prices not refreshed for: {', '.join(failed)} (data feed failed).")
 
 
 # ================================================================ main
@@ -1537,6 +1741,9 @@ def write(rel, content):
         f.write(content)
 
 
+STALE = []   # names of feeds that failed in this build and fell back to a saved copy
+
+
 def guarded(name, fn):
     """Run a fetcher; on failure fall back to the last good cached copy."""
     try:
@@ -1545,6 +1752,7 @@ def guarded(name, fn):
         return data
     except Exception as e:
         print(f"[{name}] fetch failed: {e}", file=sys.stderr)
+        STALE.append(name)
         old = cache_get(name)
         if old is not None:
             print(f"[{name}] using cached copy", file=sys.stderr)
@@ -1665,7 +1873,9 @@ def main():
                                   separators=(",", ":")))
     print(f"built {len(paths)} pages | fx={'ok' if fx else '-'} crypto={'ok' if coins else '-'} "
           f"fng={'ok' if fng else '-'} markets={len(markets)} moods={len(moods)} global={len(G['daily'])}")
+    if STALE:
+        print(f"::warning::Used saved data because these feeds failed: {', '.join(STALE)}")
 
 
 if __name__ == "__main__":
-    run_live() if "--live" in sys.argv else main()
+    run_probe() if "--probe" in sys.argv else (run_live() if "--live" in sys.argv else main())
