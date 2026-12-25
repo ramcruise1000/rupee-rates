@@ -2,14 +2,16 @@ name: Daily rebuild
 
 on:
   schedule:
-    - cron: "30 11 * * *"
-  workflow_dispatch: {}
+    - cron: "30 3 * * *"   # every day, 09:00 IST (after the US close; refreshes movers and setups)
+    - cron: "30 11 * * *"  # every day, 17:00 IST (after the Indian market close)
+    - cron: "30 16 * * *"  # backup run, 22:00 IST, in case the first one is skipped or very late
+  workflow_dispatch: {}      # lets you run it by hand
 
 permissions:
   contents: write
 
 concurrency:
-  group: site-publish
+  group: site-publish        # never run at the same time as the live refresh
   cancel-in-progress: false
 
 jobs:
