@@ -203,6 +203,7 @@ def fetch_crypto():
         if t["rank"] <= int(mvc().get("crypto_scan_n", 150)):
             CRYPTO_ALL.append({"id": t["id"], "name": t["name"], "symbol": t["symbol"], "rank": t["rank"], "usd": q["price"],
                                "ch24": q.get("percent_change_24h"), "vol": q.get("volume_24h"),
+                               "ch1h": q.get("percent_change_1h"), "ch7d": q.get("percent_change_7d"), "ch30d": q.get("percent_change_30d"),
                                "volch": q.get("volume_24h_change_24h")})
         if len(coins) >= n:
             continue
@@ -554,6 +555,7 @@ h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;mar
 .mvg{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}@media(max-width:780px){.mvg{grid-template-columns:1fr}}
 .mvc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}.mvc h3{margin:.1em 0}.mvc h4{margin:.8em 0 .2em}
 .mvc table{font-size:.84rem}.mvc td,.mvc th{padding:5px 6px}.bdg{font-size:.62rem;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mut);margin-left:6px;vertical-align:middle}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px;border-bottom:1px solid var(--line)}.tabs button{font:inherit;font-size:.88rem;padding:6px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mut);cursor:pointer}.tabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
@@ -878,7 +880,7 @@ def data_status():
     rows = [("Crypto prices and crypto moods", "crypto", 90, "CoinPaprika, about every 15 minutes, all day"),
             ("Global markets (futures, commodities, currencies, world indices)", "global", 0, "Yahoo Finance, about every 15 minutes while each market is open"),
             ("Indian indices (Nifty, Sensex, Bank Nifty, VIX)", "idx", 0, "Yahoo Finance, Indian market hours only"),
-            ("Movers and setups (stocks, crypto, indices)", "build", 720, "Rebuilt three times a day from daily price and volume data"),
+            ("Movers and setups (stocks, crypto, indices)", "build", 720, "Daily, weekly and monthly frames rebuild three times a day; 15 min, 1 hour and 4 hour frames refresh with the live prices while each market is open"),
             ("Whole site rebuilt (rates, history, pages)", "build", 2160, "Daily")]
     body = "".join(f'<tr><td>{esc(n)}<div class="mut">{esc(src)}</div></td><td class="n"><span data-ago="{k}" data-max="{mx}">waiting for live data</span></td></tr>'
                    for n, k, mx, src in rows)
@@ -1333,7 +1335,7 @@ def mood_hero(moods, fng):
 
 
 # ================================================================ home + static
-# ================================================================ movers: momentum and potential
+# ================================================================ movers: momentum and potential, six time frames
 STABLES = {"USDT", "USDC", "DAI", "TUSD", "FDUSD", "USDE", "USDS", "PYUSD", "BUSD", "USDD", "USDP", "GUSD", "USD1"}
 DEFAULT_INDIA_STOCKS = [("RELIANCE", "Reliance Industries"), ("TCS", "TCS"), ("HDFCBANK", "HDFC Bank"), ("ICICIBANK", "ICICI Bank"),
     ("INFY", "Infosys"), ("BHARTIARTL", "Bharti Airtel"), ("ITC", "ITC"), ("SBIN", "State Bank of India"), ("LT", "Larsen & Toubro"),
@@ -1354,8 +1356,18 @@ DEFAULT_US_STOCKS = [("AAPL", "Apple"), ("MSFT", "Microsoft"), ("NVDA", "Nvidia"
     ("KO", "Coca-Cola"), ("PEP", "PepsiCo"), ("DIS", "Disney"), ("INTC", "Intel"), ("PLTR", "Palantir"), ("COIN", "Coinbase"),
     ("MSTR", "Strategy (MicroStrategy)"), ("BA", "Boeing"), ("UBER", "Uber"), ("PYPL", "PayPal")]
 DEFAULT_CRYPTO_HIST = ["XRP", "BNB", "SOL", "DOGE", "ADA", "TRX", "AVAX", "LINK", "DOT", "LTC", "BCH", "XLM", "SHIB", "UNI", "ATOM", "NEAR", "APT", "HBAR"]
-CRYPTO_ALL = []   # filled by fetch_crypto: top coins with 24h volume fields
-MV = {"mom": [], "pot": [], "asof": "", "n": {}}
+CRYPTO_ALL = []   # filled by fetch_crypto: top coins with 1h/24h/7d/30d change and 24h volume
+CRYPTO_TOP = []
+MV_FRAMES = [("15m", "15 min", "15-minute bars"), ("1h", "1 hour", "hourly bars"), ("4h", "4 hours", "four-hour bars built from hourly bars"),
+             ("1d", "1 day", "daily bars"), ("1w", "1 week", "weekly bars"), ("1m", "1 month", "monthly bars")]
+MV_INTRA = ("15m", "1h", "4h")
+MV_FETCH = {"m15": ("5d", "15m", 200), "h1": ("1mo", "1h", 240), "d1": ("1y", "1d", 260), "mo": ("5y", "1mo", 70)}
+MV_MIN = {"15m": (0.6, 1.3), "1h": (1.0, 1.3), "4h": (1.4, 1.3), "1d": (1.5, 1.2), "1w": (4.0, 1.2), "1m": (8.0, 0.0)}   # (min % move, min volume ratio)
+MV_PP = {"1h": ("ch1h", 2.0), "1d": ("ch24", 5.0), "1w": ("ch7d", 15.0), "1m": ("ch30d", 30.0)}   # CoinPaprika change fields and the minimum move
+MV_NEXT = {"15m": "next 15 minutes", "1h": "next hour", "4h": "next 4 hours", "1d": "today and next 24 hours", "1w": "next week", "1m": "next month"}
+ROWS = {f: {} for f, _, _ in MV_FRAMES}   # frame -> {asset key: stats row}
+MV = {"intra": "", "daily": "", "n": 0, "miss": 0}
+MV_PAGE_N = 8
 
 
 def mvc():
@@ -1366,41 +1378,83 @@ def movers_on():
     return bool(MODS.get("movers", True))
 
 
-def fetch_stock(sym):
+def us_open(now):
+    return now.weekday() < 5 and (13, 25) <= (now.hour, now.minute) <= (21, 15)
+
+
+def fetch_ohlc(sym, base):
     if FIX:
         d = (fixture("stocks.json") or {}).get(sym)
         if not d:
             raise RuntimeError("no fixture for " + sym)
     else:
         time.sleep(0.25)
-        d = yahoo_get(sym, "6mo", "1d")
+        rng, iv, _ = MV_FETCH[base]
+        d = yahoo_get(sym, rng, iv)
     res = d["chart"]["result"][0]
     q = res["indicators"]["quote"][0]
     n = len(res["timestamp"])
     hs, ls, vs = q.get("high") or [None] * n, q.get("low") or [None] * n, q.get("volume") or [None] * n
     c, h, l, v, ts = [], [], [], [], []
     for i in range(n):
-        if q["close"][i] is None:
-            continue
         x = q["close"][i]
+        if x is None:
+            continue
         c.append(round(x, 4)); h.append(round(hs[i] if hs[i] is not None else x, 4))
         l.append(round(ls[i] if ls[i] is not None else x, 4)); v.append(vs[i] or 0); ts.append(res["timestamp"][i])
     if len(c) < 30:
         raise RuntimeError("too few bars for " + sym)
-    return {"c": c[-130:], "h": h[-130:], "l": l[-130:], "v": v[-130:], "t": ts[-1]}
+    k = MV_FETCH[base][2]
+    return {"c": c[-k:], "h": h[-k:], "l": l[-k:], "v": v[-k:], "t": ts[-1]}
 
 
-def mv_stats(s, use_vol=True):
-    """Everything the two lists need from one daily series (closes, highs, lows, volumes)."""
+def mv_series(pts):
+    if not pts or len(pts) < 30:
+        return None
+    c = [p[1] for p in pts[-260:]]
+    return {"c": c, "h": c, "l": c, "v": [0] * len(c), "t": 0}
+
+
+def mv_agg(S, k):
+    if k == 1 or not S:
+        return S
+    n = len(S["c"]); m = n // k
+    if m < 1:
+        return None
+    st = n - m * k
+    o = {"c": [], "h": [], "l": [], "v": [], "t": S["t"]}
+    for i in range(m):
+        a, b = st + i * k, st + i * k + k
+        o["c"].append(S["c"][b - 1]); o["h"].append(max(S["h"][a:b])); o["l"].append(min(S["l"][a:b])); o["v"].append(sum(S["v"][a:b]))
+    return o
+
+
+def mv_frame(a, D, f):
+    """The bar series for one asset and one time frame, or None if there is not enough history."""
+    if a["kind"] == "series":
+        name = {"15m": "15min", "1h": "hourly", "4h": "hourly", "1d": "daily", "1w": "weekly", "1m": "monthly"}[f]
+        S, k = mv_series(D.get(name)), (4 if f == "4h" else 1)
+    else:
+        base = {"15m": "m15", "1h": "h1", "4h": "h1", "1d": "d1", "1w": "d1", "1m": "mo"}[f]
+        S = D.get(base)
+        k = 4 if f == "4h" else ((7 if a["g"] == "Crypto" else 5) if f == "1w" else 1)
+    S = mv_agg(S, k)
+    return S if S and len(S["c"]) >= 30 else None
+
+
+def mv_stats(s, use_vol=True, intra=False):
+    """Everything the two lists need from one bar series (closes, highs, lows, volumes)."""
     c, h, l, v = s["c"], s["h"], s["l"], s["v"]
     n = len(c)
     rets = [c[i] / c[i - 1] - 1 for i in range(1, n) if c[i - 1]]
     sig = stdev(rets[-21:-1]) or 1e-9
     ret1 = rets[-1]
     volr = None
-    base = [x for x in v[-21:-1] if x]
-    if use_vol and v[-1] and len(base) >= 10:
-        volr = v[-1] / mean(base)
+    if use_vol:
+        base = [x for x in (v[-22:-2] if intra else v[-21:-1]) if x]
+        cur = mean(v[-2:]) if intra else v[-1]
+        if cur and len(base) >= 10:
+            volr = cur / mean(base)
     r5, r20 = c[-1] / c[-6] - 1, c[-1] / c[-21] - 1
     lo20, hi20 = min(l[-20:]), max(h[-20:])
     pos = (c[-1] - lo20) / (hi20 - lo20) if hi20 > lo20 else 0.5
@@ -1421,87 +1475,183 @@ def mv_stats(s, use_vol=True):
     sign = 1 if score >= 0 else -1
     agree = sum([r5 * sign > 0, r20 * sign > 0, (c[-1] - sma20) * sign > 0,
                  (pos > 0.6) if sign > 0 else (pos < 0.4), (volr is None or volr > 1) and ret1 * sign > 0])
-    return {"price": c[-1], "ret1": ret1 * 100, "z": ret1 / sig, "volr": volr, "score": score, "rsi": rsi,
-            "atr": max(atr, 0.05), "agree": agree, "r5": r5 * 100, "r20": r20 * 100}
+    return {"price": round(c[-1], 4), "ret1": round(ret1 * 100, 3), "z": round(ret1 / sig, 2), "volr": None if volr is None else round(volr, 2),
+            "score": round(score, 2), "atr": round(max(atr, 0.02), 3), "agree": agree}
+
+
+def mv_assets(markets):
+    cfg = mvc()
+    out = []
+    for s, nm in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS):
+        out.append({"key": s, "name": nm, "sym": s, "g": "India", "cur": "\u20b9", "kind": "ohlc", "ysym": s if "." in s else s + ".NS", "mkt": "india"})
+    for s, nm in (cfg.get("us_stocks") or DEFAULT_US_STOCKS):
+        out.append({"key": s, "name": nm, "sym": s, "g": "US", "cur": "$", "kind": "ohlc", "ysym": s, "mkt": "us"})
+    names = {c["symbol"]: c["name"] for c in CRYPTO_ALL}
+    for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST):
+        out.append({"key": s, "name": names.get(s, s), "sym": s, "g": "Crypto", "cur": "$", "kind": "ohlc", "ysym": s + "-USD", "mkt": "crypto"})
+    for a in (global_assets() if global_on() else []):
+        cr = a.get("group") == "Crypto"
+        out.append({"key": a["slug"], "name": a["name"], "sym": a["symbol"].replace("-USD", "") if cr else a["slug"], "g": "Crypto" if cr else "Global",
+                    "cur": "$" if cr else "", "kind": "series", "ysym": a["symbol"], "slug": a["slug"], "mkt": "crypto" if cr else "global"})
+    for s in CONFIG["indian_symbols"]:
+        if s["slug"] != "india-vix":
+            out.append({"key": s["slug"], "name": s["name"], "sym": s["slug"], "g": "India", "cur": "", "kind": "series", "ysym": s["symbol"],
+                        "slug": s["slug"], "mkt": "india"})
+    return out
+
+
+def mv_is_open(a, now):
+    if os.environ.get("REMIT_FORCE_OPEN"):
+        return True
+    return {"india": market_open, "us": us_open, "crypto": lambda n: True, "global": globals_open}[a["mkt"]](now)
+
+
+def mv_refresh(a, markets, which, now):
+    """Fetch the bars for one asset and store a stats row for every frame they cover. Returns False if nothing could be fetched."""
+    D, ok = {}, False
+    if a["kind"] == "ohlc":
+        for base in (("m15", "h1") if which == "intra" else ("m15", "h1", "d1", "mo")):
+            try:
+                D[base] = fetch_ohlc(a["ysym"], base)
+                ok = True
+            except Exception as e:
+                print(f"[movers] {a['ysym']} {base}: {e}", file=sys.stderr)
+    else:
+        if which == "all" and a["key"] in G["frames"]:
+            D = {k: v for k, v in G["frames"][a["key"]].items()}
+            ok = True
+        else:
+            tfs = ("15min", "hourly") if which == "intra" else ("15min", "hourly", "daily", "weekly", "monthly")
+            for tf in tfs:
+                if tf == "daily" and a["key"] in markets:
+                    D[tf] = markets[a["key"]]["pts"]; ok = True
+                    continue
+                try:
+                    D[tf] = fetch_g(a["ysym"], a["slug"], tf)
+                    ok = True
+                except Exception as e:
+                    print(f"[movers] {a['ysym']} {tf}: {e}", file=sys.stderr)
+    for f, _, _ in MV_FRAMES:
+        if which == "intra" and f not in MV_INTRA:
+            continue
+        S = mv_frame(a, D, f)
+        if not S:
+            continue
+        try:
+            r = mv_stats(S, use_vol=(a["kind"] == "ohlc" and a["g"] != "Crypto" and f != "1m"), intra=f in MV_INTRA)
+        except Exception as e:
+            print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
+            continue
+        r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), t=int(S.get("t") or now.timestamp()))
+        ROWS[f][a["key"]] = r
+    return ok
+
+
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t")
+MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
+            "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
+
+
+def mv_load():
+    """Saved stats rows (compact: numbers only); names and groups are re-attached from the asset list."""
+    meta = {a["key"]: a for a in mv_assets({})}
+    for part, (path, frames) in MV_FILES.items():
+        try:
+            d = json.load(open(path, encoding="utf-8"))
+        except Exception:
+            continue
+        MV[part] = d.get("asof", "")
+        for f in frames:
+            ROWS[f] = {}
+            for k, vals in d["rows"].get(f, {}).items():
+                a = meta.get(k)
+                if a:
+                    r = dict(zip(MV_KEYS, vals))
+                    r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=k, slug=a.get("slug"))
+                    ROWS[f][k] = r
+
+
+def mv_save(parts=("intra", "daily")):
+    os.makedirs(DATA, exist_ok=True)
+    for part in parts:
+        path, frames = MV_FILES[part]
+        rows = {f: {k: [r.get(x) for x in MV_KEYS] for k, r in ROWS[f].items()} for f in frames}
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"asof": MV[part], "rows": rows}, fh, separators=(",", ":"))
+
+
+def mv_stamp(now):
+    return (now + IST).strftime("%d %b, %H:%M IST")
 
 
 def collect_movers(markets):
-    """Fetch stock/crypto history (cached), then build the momentum and potential lists."""
-    MV.update({"mom": [], "pot": [], "asof": "", "n": {}})
+    """Full build: fetch every time frame for every asset, keep the last good row when a fetch fails."""
     if not movers_on():
         return
+    mv_load()
+    now = datetime.now(timezone.utc)
+    assets = mv_assets(markets)
+    miss = 0
+    for a in assets:
+        if not mv_refresh(a, markets, "all", now):
+            miss += 1
+    MV["intra"] = MV["daily"] = mv_stamp(now)
+    live_keys = {a["key"] for a in assets}
+    for f in ROWS:   # drop assets no longer configured, and rows older than 5 days
+        ROWS[f] = {k: r for k, r in ROWS[f].items() if k in live_keys and (not r.get("t") or now.timestamp() - r["t"] < 5 * 86400)}
+    MV["n"], MV["miss"] = len(live_keys), miss
+    mv_save()
+    print(f"movers: {len(live_keys)} assets, {miss} could not be fetched | " +
+          " ".join(f"{f}:{len(mv_lists(f)[0])}/{len(mv_lists(f)[1])}" for f, _, _ in MV_FRAMES))
+
+
+def run_live_movers(now):
+    """Live run: refresh only the markets that are open, for the 15 min, 1 hour and 4 hour frames."""
+    if not movers_on():
+        return
+    mv_load()
+    if not ROWS["1d"]:
+        print("[movers] no saved rows yet; the next full rebuild creates them", file=sys.stderr)
+        return
+    markets = {}
+    got = 0
+    for a in mv_assets(markets):
+        if mv_is_open(a, now) and mv_refresh(a, markets, "intra", now):
+            got += 1
+    if got:
+        MV["intra"] = mv_stamp(now)
+        mv_save(("intra",))
+    write_movers_fragments(MV_INTRA + ("1d",))
+    print(f"movers: refreshed {got} open-market assets")
+
+
+def mv_lists(f):
     cfg = mvc()
-    ind = [(s if "." in s else s + ".NS", nm, "India", "\u20b9") for s, nm in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS)]
-    us = [(s, nm, "US", "$") for s, nm in (cfg.get("us_stocks") or DEFAULT_US_STOCKS)]
-    names = {c["symbol"]: c["name"] for c in CRYPTO_ALL}
-    ch = [(s + "-USD", names.get(s, s), "Crypto", "$") for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST)]
-    cache = cache_get("movers") or {}
-    fresh, got, miss = {}, {}, []
-    for sym, nm, grp, cur in ind + us + ch:
-        try:
-            fresh[sym] = fetch_stock(sym)
-            got[sym] = fresh[sym]
-        except Exception as e:
-            miss.append(sym)
-            old = cache.get(sym)
-            if old and time.time() - old.get("t", 0) < 5 * 86400:
-                got[sym] = old
-            print(f"[movers] {sym}: {e}", file=sys.stderr)
-    if fresh:
-        cache.update(fresh)
-        cache_put("movers", cache)
-    rows = []
-    for sym, nm, grp, cur in ind + us + ch:
-        if sym in got:
-            try:
-                rows.append(dict(mv_stats(got[sym], use_vol=(grp != "Crypto")), name=nm, sym=sym.split(".")[0].replace("-USD", ""), g=grp, cur=cur))
-            except Exception as e:
-                print(f"[movers] stats {sym}: {e}", file=sys.stderr)
-    # indices, commodities, currencies already loaded for the mood boards
-    others = [(slug, a["name"], a.get("group", "Global"), "") for slug, a in ((x["slug"], x) for x in G["assets"])]
-    for slug, nm, grp, cur in others:
-        pts = G["daily"].get(slug)
-        if pts and len(pts) >= 30:
-            cl = [p[1] for p in pts[-130:]]
-            try:
-                rows.append(dict(mv_stats({"c": cl, "h": cl, "l": cl, "v": [0] * len(cl)}, False), name=nm, sym=slug, g=("Crypto" if grp == "Crypto" else "Global"), cur=("$" if grp == "Crypto" else cur), slug=slug))
-            except Exception:
-                pass
-    for s in CONFIG["indian_symbols"]:
-        if s["slug"] == "india-vix" or s["slug"] not in markets:
-            continue
-        cl = [p[1] for p in markets[s["slug"]]["pts"][-130:]]
-        if len(cl) >= 30:
-            rows.append(dict(mv_stats({"c": cl, "h": cl, "l": cl, "v": [0] * len(cl)}, False), name=s["name"], sym=s["slug"], g="India", cur="", slug=s["slug"]))
-    # --- momentum: big move on above-average volume
-    mom = []
-    min_mv, min_z, min_v = cfg.get("min_move_pct", 1.5), cfg.get("min_sigma", 1.5), cfg.get("min_volume_ratio", 1.2)
+    mn, vmin = MV_MIN[f]
+    scale = cfg.get("min_move_scale", 1.0)
+    rows = list(ROWS[f].values())
+    mom = {}
     for r in rows:
-        big = abs(r["ret1"]) >= (1.0 if r["volr"] is None else min_mv) and abs(r["z"]) >= (2.0 if r["volr"] is None else min_z)
-        if r["g"] == "Crypto":
-            continue   # crypto momentum comes from the wider 24h table below
-        if big and (r["volr"] is None or r["volr"] >= min_v):
-            mom.append(dict(r, chg=r["ret1"], rank=abs(r["z"]) * min(r["volr"] or 1, 3)))
-    cmin, vmin = cfg.get("min_crypto_move_pct", 5.0), cfg.get("min_crypto_volume_usd", 5e6)
-    for c in CRYPTO_ALL:
-        if c["symbol"].upper() in STABLES or c["ch24"] is None:
-            continue
-        vr = (1 + c["volch"] / 100) if c.get("volch") is not None else None
-        if abs(c["ch24"]) >= cmin and (c.get("vol") or 0) >= vmin and (vr is None or vr >= 1.0):
-            mom.append({"name": c["name"], "sym": c["symbol"], "g": "Crypto", "cur": "$", "price": c["usd"], "chg": c["ch24"],
-                        "volr": vr, "z": None, "rank": abs(c["ch24"]) * min(max(vr or 1, 1), 3), "coin": c})
-    # --- potential: transparent score from past price, range and volume
+        mm = mn * scale * (2 if r["g"] == "Crypto" else 1)
+        if r["volr"] is not None:
+            ok = abs(r["ret1"]) >= mm and abs(r["z"]) >= 1.5 and r["volr"] >= vmin
+        else:
+            ok = abs(r["ret1"]) >= mm and abs(r["z"]) >= 2.0
+        if ok:
+            mom[(r["g"], r["sym"].upper())] = dict(r, chg=r["ret1"], rank=abs(r["ret1"]) / mm * min(r["volr"] or 1, 3))
+    if f in MV_PP:
+        fld, thr = MV_PP[f]
+        for c in CRYPTO_ALL:
+            if c["symbol"].upper() in STABLES or c.get(fld) is None or (c["symbol"].upper() in {k[1] for k in mom if k[0] == "Crypto"}):
+                continue
+            if any(r["g"] == "Crypto" and r["sym"].upper() == c["symbol"].upper() for r in rows):
+                continue   # that coin has its own bar-based row
+            vr = (1 + c["volch"] / 100) if (f == "1d" and c.get("volch") is not None) else None
+            if abs(c[fld]) >= thr * scale and (c.get("vol") or 0) >= cfg.get("min_crypto_volume_usd", 5e6) and (vr is None or vr >= 1.0):
+                mom[("Crypto", c["symbol"].upper())] = {"name": c["name"], "sym": c["symbol"], "g": "Crypto", "cur": "$", "price": c["usd"], "chg": c[fld],
+                                                        "volr": vr, "z": None, "rank": abs(c[fld]) / thr * min(max(vr or 1, 1), 3), "coin": c, "slug": None}
     pot = [r for r in rows if abs(r["score"]) >= cfg.get("min_score", 1.0)]
-    MV["mom"], MV["pot"] = mom, pot
-    MV["asof"] = (datetime.now(timezone.utc) + IST).strftime("%d %b %Y, %H:%M IST")
-    MV["n"] = {"stocks": len([r for r in rows if r["g"] in ("India", "US")]), "crypto": len(CRYPTO_ALL), "all": len(rows), "miss": len(miss)}
-    print(f"movers: {len(rows)} assets analysed ({len(miss)} fetch failures) | momentum {len(mom)} | potential {len(pot)}")
-
-
-MV_PAGE_N = 8
-MV_JS = """<script>(function(){var s=document.getElementById('mv');if(!s)return;var b=s.querySelectorAll('.chips button');
-b.forEach(function(x){x.onclick=function(){b.forEach(function(y){y.className=''});x.className='on';var g=x.getAttribute('data-g');
-s.querySelectorAll('tr[data-g]').forEach(function(r){r.hidden=!(g==='all'||r.getAttribute('data-g')===g)})}})})();</script>"""
+    return sorted(mom.values(), key=lambda r: -r["rank"]), sorted(pot, key=lambda r: -abs(r["score"]))
 
 
 def mv_price(r):
@@ -1514,15 +1664,12 @@ def mv_price(r):
 
 def mv_name(r):
     link = ""
-    if r.get("coin"):
-        link = url(coin_slug(r["coin"]) + "/") if any(c["id"] == r["coin"]["id"] for c in (CRYPTO_TOP or [])) else ""
+    if r.get("coin") and any(c["id"] == r["coin"]["id"] for c in CRYPTO_TOP):
+        link = url(coin_slug(r["coin"]) + "/")
     elif r.get("slug"):
         link = url(r["slug"] + "-today/")
     nm = esc(r["name"])
     return (f'<a href="{link}">{nm}</a>' if link else nm) + f'<span class="bdg">{esc(r["g"])}</span>'
-
-
-CRYPTO_TOP = []
 
 
 def mv_mom_row(r):
@@ -1536,10 +1683,10 @@ def mv_pot_row(r):
     a = r["atr"]
     lo, hi = (a * 0.5, a) if up else (-a, -a * 0.5)
     strength = "Strong" if abs(r["score"]) >= 2.0 else "Moderate" if abs(r["score"]) >= 1.4 else "Mild"
-    mv = f'{lo:+.1f}% to {hi:+.1f}%'
+    dp = 2 if a < 1 else 1
     return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div></td>'
             f'<td>{strength} {"up" if up else "down"}<div class="mut">{r["agree"]} of 5 signals</div></td>'
-            f'<td class="n"><span class="{"up" if up else "down"}">{mv}</span></td></tr>')
+            f'<td class="n"><span class="{"up" if up else "down"}">{lo:+.{dp}f}% to {hi:+.{dp}f}%</span></td></tr>')
 
 
 def mv_table(rows, rowfn, head):
@@ -1553,32 +1700,60 @@ def mv_table(rows, rowfn, head):
     return t
 
 
-def movers_html():
-    if not movers_on() or not (MV["mom"] or MV["pot"] or MV["n"].get("all")):
-        return ""
-    gain = sorted([r for r in MV["mom"] if r["chg"] > 0], key=lambda r: -r["rank"])
-    loss = sorted([r for r in MV["mom"] if r["chg"] < 0], key=lambda r: -r["rank"])
-    pu = sorted([r for r in MV["pot"] if r["score"] > 0], key=lambda r: -r["score"])
-    pd_ = sorted([r for r in MV["pot"] if r["score"] < 0], key=lambda r: r["score"])
-    h1 = '<tr><th>Asset</th><th class="n">Price</th><th class="n">24h</th><th class="n">Volume</th></tr>'
+def mv_panel(f):
+    mom, pot = mv_lists(f)
+    label = next(x[1] for x in MV_FRAMES if x[0] == f)
+    bars = next(x[2] for x in MV_FRAMES if x[0] == f)
+    gain = [r for r in mom if r["chg"] > 0]
+    loss = [r for r in mom if r["chg"] < 0]
+    pu = [r for r in pot if r["score"] > 0]
+    pd_ = [r for r in pot if r["score"] < 0]
+    h1 = f'<tr><th>Asset</th><th class="n">Price</th><th class="n">{esc(label)}</th><th class="n">Volume</th></tr>'
     h2 = '<tr><th>Asset</th><th>Setup</th><th class="n">Possible move</th></tr>'
+    stamp = MV["intra"] if f in MV_INTRA else MV["daily"]
+    note = (" Stocks outside their market hours show their last session; crypto and futures trade around the clock." if f in MV_INTRA else "")
+    return f"""<p class="mut">Built from {esc(bars)}. Updated {esc(stamp)}.{note}</p>
+<div class="mvg">
+<div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume.</p>
+<h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
+<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Where past patterns lean. Not a forecast.</p>
+<h4 class="up">Potential gainers</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Potential losers</h4>{mv_table(pd_, mv_pot_row, h2)}</div>
+</div>"""
+
+
+def write_movers_fragments(frames=None):
+    for f in (frames or [x[0] for x in MV_FRAMES]):
+        write(f"movers/{f}.html", mv_panel(f))
+
+
+def mv_js():
+    return """<script>(function(){var s=document.getElementById('mv');if(!s)return;var body=document.getElementById('mv-body'),tabs=s.querySelectorAll('.tabs button'),chips=s.querySelectorAll('.chips button');
+var cur='1d',grp='all',base=s.getAttribute('data-base');
+function filt(){body.querySelectorAll('tr[data-g]').forEach(function(r){r.hidden=!(grp==='all'||r.getAttribute('data-g')===grp)})}
+function load(f){cur=f;tabs.forEach(function(b){b.className=b.getAttribute('data-f')===f?'on':''});
+fetch(base+'movers/'+f+'.html?v='+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(cur===f){body.innerHTML=h;filt()}}).catch(function(){})}
+tabs.forEach(function(b){b.onclick=function(){load(b.getAttribute('data-f'))}});
+chips.forEach(function(b){b.onclick=function(){grp=b.getAttribute('data-g');chips.forEach(function(x){x.className=x===b?'on':''});filt()}});
+setInterval(function(){if(!document.hidden)load(cur)},60000);})();</script>"""
+
+
+def movers_html():
+    if not movers_on() or not any(ROWS[f] for f in ROWS):
+        return ""
+    cfg = mvc()
+    tabs = "".join(f'<button data-f="{f}"{" class=on" if f == "1d" else ""}>{lab}</button>' for f, lab, _ in MV_FRAMES)
     groups = ["India", "US", "Crypto", "Global"]
     chips = '<button class="on" data-g="all">All</button>' + "".join(f'<button data-g="{g}">{g}</button>' for g in groups)
-    n = MV["n"]
-    return f"""<section id="mv"><h2>Movers and setups</h2>
-<p class="mut">{n.get("all", 0)} stocks, coins, indices and commodities scanned from daily price and volume data. Updated {esc(MV["asof"])}.</p>
-<div class="chips">{chips}</div>
-<div class="mvg">
-<div class="mvc"><h3>Momentum: last 24 hours</h3><p class="mut">Large moves on above-average volume.</p>
-<h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
-<div class="mvc"><h3>Potential: today and next 24 hours</h3><p class="mut">Where past patterns lean. Not a forecast.</p>
-<h4 class="up">Potential gainers</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Potential losers</h4>{mv_table(pd_, mv_pot_row, h2)}</div>
-</div>
+    return f"""<section id="mv" data-base="{esc(url(''))}"><h2>Movers and setups</h2>
+<p class="mut">{MV["n"]} stocks, coins, indices and commodities scanned from price and volume data. Pick a time frame; the short ones refresh with the live prices.</p>
+<div class="tabs">{tabs}</div><div class="chips">{chips}</div>
+<div id="mv-body">{mv_panel("1d")}</div>
 <p class="note"><strong>Disclaimer:</strong> these lists are based only on past price and volume data. They are statistical screens, not predictions, recommendations or advice, and they do not guarantee any result. Markets can move against any pattern. Do your own research and speak to a registered adviser before you trade.</p>
 <details><summary>How these lists are calculated</summary>
-<p><strong>Momentum.</strong> An asset is listed when its latest daily move is at least {mvc().get("min_move_pct", 1.5)}% (crypto: {mvc().get("min_crypto_move_pct", 5.0)}%), is at least {mvc().get("min_sigma", 1.5)} times its normal daily swing, and trading volume is at least {mvc().get("min_volume_ratio", 1.2)} times its 20-day average (crypto: volume rising, at least $5 million traded). Indices and commodities have no volume data, so they need a larger move (2 times the normal swing). Ranked by how unusual the move is and how heavy the volume is.</p>
-<p><strong>Potential.</strong> Each asset gets a score from its 5-day and 20-day trend (scaled by its normal swing), where it sits in its 20-day high-low range, whether volume confirms, and an adjustment when it looks overbought (RSI above 75) or oversold (below 25). Only scores of 1.0 or more are listed. "Signals" counts how many of five checks agree (5-day trend, 20-day trend, above or below its 20-day average, position in range, volume). "Possible move" is the asset's own average daily range over 14 days, shown as half to one full range in the direction of the lean. It describes how far the asset typically moves in a day, not where it will go.</p></details>
-</section>{MV_JS}"""
+<p><strong>Time frames.</strong> 15 min, 1 hour and 1 day use bars of that size. 4 hours is built from hourly bars, 1 week from five daily bars (seven for crypto) and 1 month from monthly bars. Each frame is judged against the asset's own normal swing for that bar size.</p>
+<p><strong>Momentum.</strong> An asset is listed when its latest bar moves at least a set amount (15 min {MV_MIN["15m"][0]}%, 1 hour {MV_MIN["1h"][0]}%, 4 hours {MV_MIN["4h"][0]}%, 1 day {MV_MIN["1d"][0]}%, 1 week {MV_MIN["1w"][0]}%, 1 month {MV_MIN["1m"][0]}%; double for crypto), at least 1.5 times its normal swing, and volume is above its recent average. Indices, commodities, currencies and crypto have no reliable volume here, so they need a move of 2 times the normal swing instead. For the wider crypto list the 1 hour, 1 day, 1 week and 1 month moves come from the exchange-wide figures with at least $5 million traded.</p>
+<p><strong>Potential.</strong> Each asset gets a score from its recent trend (scaled by its normal swing), where it sits in its recent high-low range, whether volume confirms, and an adjustment when it looks overbought (RSI above 75) or oversold (below 25). Only scores of 1.0 or more are listed. "Signals" counts how many of five checks agree. "Possible move" is the asset's own average range per bar over the last 14 bars, shown as half to one full range in the direction of the lean. It describes how far the asset typically moves in that period, not where it will go.</p></details>
+</section>{mv_js()}"""
 
 
 def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
@@ -1939,6 +2114,11 @@ def run_live():
     os.makedirs(OUT, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
+    try:
+        run_live_movers(now)
+    except Exception as e:
+        print("[live movers] failed:", e, file=sys.stderr)
+        print("::warning::Movers lists could not be refreshed in this run.")
     print("live refresh:", ", ".join(done) or "nothing new", "|", out["label"])
 
 
@@ -2098,6 +2278,8 @@ def main():
     paths = [""]
     write("", home_page(fx if MODS.get("currency", True) else None, markets, moods,
                         coins, fng, usd_inr, history, today))
+    if movers_on():
+        write_movers_fragments()
     if fx and MODS.get("currency", True):
         for c in CURS:
             if c["code"] in fx:
