@@ -41,7 +41,7 @@ jobs:
             start=$(date +%s)
             git pull --rebase --autostash -q || true
             python build.py --live || echo "::warning::refresh failed this round"
-            git add docs/live.json
+            git add docs/live.json docs/movers data/movers_intra.json
             if ! git diff --cached --quiet; then
               git commit -q -m "Live update"
               for i in 1 2 3; do
