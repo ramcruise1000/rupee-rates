@@ -4,7 +4,7 @@ Self-updating static site: INR exchange rates, Indian index levels, crypto price
 crypto Fear & Greed, and an "India Market Mood" score. Rebuilds daily on GitHub Actions
 and publishes to GitHub Pages. Cost: Rs 0.
 
-The full step-by-step setup guide is the SOP document that came with this zip.
+The full step-by-step setup guide is the Word document `Market Mood Site Complete SOP.docx` that came with this zip.
 Quick version:
 
 1. Create a public GitHub repo and upload this whole folder (including the hidden `.github` folder).
@@ -14,8 +14,8 @@ Quick version:
 5. Settings > Pages > Deploy from a branch > `main` / `/docs`.
 6. Submit `https://YOUR-SITE/sitemap.xml` in Google Search Console.
 
-Live refresh: `.github/workflows/live.yml` runs `python build.py --live` about every 15 minutes and
-rewrites only `docs/live.json`. Open pages re-read that file every minute and update crypto prices, Indian
+Live refresh: `.github/workflows/live.yml` runs `python build.py --live` every 15 minutes for 55 minutes per run
+(started every 30 minutes by a free cron-job.org timer, see the SOP, Part 7) and rewrites only `docs/live.json`. Open pages re-read that file every minute and update crypto prices, Indian
 index levels (market hours only) and the mood scores without a reload. Exchange rates and the crypto
 Fear & Greed score update once a day. Do not schedule it faster than every 10 minutes (GitHub Pages
 allows about 10 builds an hour).
@@ -43,3 +43,7 @@ Update: currencies (USD/INR, EUR/INR, GBP/INR, DXY, EUR/USD) added to global ass
 
 ## Price sources and fallbacks
 Live prices try Yahoo Finance first, then CNBC's keyless quote feed (symbols in CNBC_MAP in build.py, or add "cnbc" to a config entry), then derived values (rupee pairs and EUR/USD from the daily exchange rates; Bitcoin and Ethereum from the crypto source). Each price shows its source on the page. Run the manual "Test data sources" workflow to see which sources work from GitHub's servers. CNBC and Yahoo are unofficial endpoints and can change or block without notice.
+
+## Movers and setups (home page)
+Two lists under the mood cards. Momentum: stocks, coins, indices and commodities with a large 24-hour move on above-average volume (Indian and US large caps, the top 150 coins by size, plus the global markets). Potential: where past price, range and volume patterns lean for today and the next 24 hours, with a possible move taken from each asset's own average daily range. Both carry a disclaimer. They are statistical screens from daily data, not predictions or advice, and they refresh with the daily rebuild (09:00, 17:00 and 22:00 IST).
+Switch off with `"movers": false` in `config.json` > `modules`. Optional `movers` block in `config.json`: `india_stocks`, `us_stocks` (lists of [symbol, name]), `crypto_history` (symbols), `min_move_pct`, `min_sigma`, `min_volume_ratio`, `min_crypto_move_pct`, `min_crypto_volume_usd`, `min_score`, `crypto_scan_n`.

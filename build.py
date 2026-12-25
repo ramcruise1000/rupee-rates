@@ -195,15 +195,21 @@ def fetch_crypto():
     n = int(CONFIG.get("crypto_top_n", 15))
     d = fixture("crypto.json") if FIX else http_json("https://api.coinpaprika.com/v1/tickers?quotes=USD", 60)
     coins = []
+    CRYPTO_ALL.clear()
     for t in sorted(d, key=lambda x: x.get("rank") or 10 ** 9):
         q = (t.get("quotes") or {}).get("USD") or {}
         if not t.get("rank") or q.get("price") is None:
             continue
+        if t["rank"] <= int(mvc().get("crypto_scan_n", 150)):
+            CRYPTO_ALL.append({"id": t["id"], "name": t["name"], "symbol": t["symbol"], "rank": t["rank"], "usd": q["price"],
+                               "ch24": q.get("percent_change_24h"), "vol": q.get("volume_24h"),
+                               "volch": q.get("volume_24h_change_24h")})
+        if len(coins) >= n:
+            continue
         coins.append({"id": t["id"], "name": t["name"], "symbol": t["symbol"], "rank": t["rank"],
                       "usd": q["price"], "ch24": q.get("percent_change_24h"),
                       "ch7d": q.get("percent_change_7d"), "mcap": q.get("market_cap")})
-        if len(coins) >= n:
-            break
+    CRYPTO_TOP[:] = coins
     return coins
 
 
@@ -545,6 +551,10 @@ header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
 nav{display:flex;flex-wrap:wrap;gap:2px 14px}nav a{font-size:.95rem}
 h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;margin:1.6em 0 .4em}
+.mvg{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}@media(max-width:780px){.mvg{grid-template-columns:1fr}}
+.mvc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}.mvc h3{margin:.1em 0}.mvc h4{margin:.8em 0 .2em}
+.mvc table{font-size:.84rem}.mvc td,.mvc th{padding:5px 6px}.bdg{font-size:.62rem;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mut);margin-left:6px;vertical-align:middle}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
@@ -868,6 +878,7 @@ def data_status():
     rows = [("Crypto prices and crypto moods", "crypto", 90, "CoinPaprika, about every 15 minutes, all day"),
             ("Global markets (futures, commodities, currencies, world indices)", "global", 0, "Yahoo Finance, about every 15 minutes while each market is open"),
             ("Indian indices (Nifty, Sensex, Bank Nifty, VIX)", "idx", 0, "Yahoo Finance, Indian market hours only"),
+            ("Movers and setups (stocks, crypto, indices)", "build", 720, "Rebuilt three times a day from daily price and volume data"),
             ("Whole site rebuilt (rates, history, pages)", "build", 2160, "Daily")]
     body = "".join(f'<tr><td>{esc(n)}<div class="mut">{esc(src)}</div></td><td class="n"><span data-ago="{k}" data-max="{mx}">waiting for live data</span></td></tr>'
                    for n, k, mx, src in rows)
@@ -1322,6 +1333,254 @@ def mood_hero(moods, fng):
 
 
 # ================================================================ home + static
+# ================================================================ movers: momentum and potential
+STABLES = {"USDT", "USDC", "DAI", "TUSD", "FDUSD", "USDE", "USDS", "PYUSD", "BUSD", "USDD", "USDP", "GUSD", "USD1"}
+DEFAULT_INDIA_STOCKS = [("RELIANCE", "Reliance Industries"), ("TCS", "TCS"), ("HDFCBANK", "HDFC Bank"), ("ICICIBANK", "ICICI Bank"),
+    ("INFY", "Infosys"), ("BHARTIARTL", "Bharti Airtel"), ("ITC", "ITC"), ("SBIN", "State Bank of India"), ("LT", "Larsen & Toubro"),
+    ("HINDUNILVR", "Hindustan Unilever"), ("KOTAKBANK", "Kotak Mahindra Bank"), ("AXISBANK", "Axis Bank"), ("BAJFINANCE", "Bajaj Finance"),
+    ("MARUTI", "Maruti Suzuki"), ("SUNPHARMA", "Sun Pharma"), ("TITAN", "Titan"), ("ONGC", "ONGC"), ("NTPC", "NTPC"),
+    ("POWERGRID", "Power Grid"), ("ULTRACEMCO", "UltraTech Cement"), ("ASIANPAINT", "Asian Paints"), ("WIPRO", "Wipro"),
+    ("HCLTECH", "HCL Tech"), ("TATASTEEL", "Tata Steel"), ("JSWSTEEL", "JSW Steel"), ("ADANIENT", "Adani Enterprises"),
+    ("ADANIPORTS", "Adani Ports"), ("COALINDIA", "Coal India"), ("M&M", "Mahindra & Mahindra"), ("BAJAJFINSV", "Bajaj Finserv"),
+    ("NESTLEIND", "Nestle India"), ("TECHM", "Tech Mahindra"), ("INDUSINDBK", "IndusInd Bank"), ("GRASIM", "Grasim"),
+    ("CIPLA", "Cipla"), ("DRREDDY", "Dr Reddy's"), ("EICHERMOT", "Eicher Motors"), ("HEROMOTOCO", "Hero MotoCorp"),
+    ("BPCL", "BPCL"), ("HINDALCO", "Hindalco"), ("APOLLOHOSP", "Apollo Hospitals"), ("BRITANNIA", "Britannia"),
+    ("TRENT", "Trent"), ("SHRIRAMFIN", "Shriram Finance"), ("BEL", "Bharat Electronics"), ("ZOMATO", "Eternal (Zomato)"),
+    ("VEDL", "Vedanta"), ("IRCTC", "IRCTC"), ("HAL", "Hindustan Aeronautics"), ("PNB", "Punjab National Bank")]
+DEFAULT_US_STOCKS = [("AAPL", "Apple"), ("MSFT", "Microsoft"), ("NVDA", "Nvidia"), ("GOOGL", "Alphabet"), ("AMZN", "Amazon"),
+    ("META", "Meta"), ("TSLA", "Tesla"), ("AVGO", "Broadcom"), ("JPM", "JPMorgan Chase"), ("V", "Visa"), ("MA", "Mastercard"),
+    ("UNH", "UnitedHealth"), ("XOM", "Exxon Mobil"), ("LLY", "Eli Lilly"), ("WMT", "Walmart"), ("COST", "Costco"),
+    ("NFLX", "Netflix"), ("AMD", "AMD"), ("ORCL", "Oracle"), ("ADBE", "Adobe"), ("CRM", "Salesforce"), ("BAC", "Bank of America"),
+    ("KO", "Coca-Cola"), ("PEP", "PepsiCo"), ("DIS", "Disney"), ("INTC", "Intel"), ("PLTR", "Palantir"), ("COIN", "Coinbase"),
+    ("MSTR", "Strategy (MicroStrategy)"), ("BA", "Boeing"), ("UBER", "Uber"), ("PYPL", "PayPal")]
+DEFAULT_CRYPTO_HIST = ["XRP", "BNB", "SOL", "DOGE", "ADA", "TRX", "AVAX", "LINK", "DOT", "LTC", "BCH", "XLM", "SHIB", "UNI", "ATOM", "NEAR", "APT", "HBAR"]
+CRYPTO_ALL = []   # filled by fetch_crypto: top coins with 24h volume fields
+MV = {"mom": [], "pot": [], "asof": "", "n": {}}
+
+
+def mvc():
+    return CONFIG.get("movers", {})
+
+
+def movers_on():
+    return bool(MODS.get("movers", True))
+
+
+def fetch_stock(sym):
+    if FIX:
+        d = (fixture("stocks.json") or {}).get(sym)
+        if not d:
+            raise RuntimeError("no fixture for " + sym)
+    else:
+        time.sleep(0.25)
+        d = yahoo_get(sym, "6mo", "1d")
+    res = d["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    n = len(res["timestamp"])
+    hs, ls, vs = q.get("high") or [None] * n, q.get("low") or [None] * n, q.get("volume") or [None] * n
+    c, h, l, v, ts = [], [], [], [], []
+    for i in range(n):
+        if q["close"][i] is None:
+            continue
+        x = q["close"][i]
+        c.append(round(x, 4)); h.append(round(hs[i] if hs[i] is not None else x, 4))
+        l.append(round(ls[i] if ls[i] is not None else x, 4)); v.append(vs[i] or 0); ts.append(res["timestamp"][i])
+    if len(c) < 30:
+        raise RuntimeError("too few bars for " + sym)
+    return {"c": c[-130:], "h": h[-130:], "l": l[-130:], "v": v[-130:], "t": ts[-1]}
+
+
+def mv_stats(s, use_vol=True):
+    """Everything the two lists need from one daily series (closes, highs, lows, volumes)."""
+    c, h, l, v = s["c"], s["h"], s["l"], s["v"]
+    n = len(c)
+    rets = [c[i] / c[i - 1] - 1 for i in range(1, n) if c[i - 1]]
+    sig = stdev(rets[-21:-1]) or 1e-9
+    ret1 = rets[-1]
+    volr = None
+    base = [x for x in v[-21:-1] if x]
+    if use_vol and v[-1] and len(base) >= 10:
+        volr = v[-1] / mean(base)
+    r5, r20 = c[-1] / c[-6] - 1, c[-1] / c[-21] - 1
+    lo20, hi20 = min(l[-20:]), max(h[-20:])
+    pos = (c[-1] - lo20) / (hi20 - lo20) if hi20 > lo20 else 0.5
+    sma20 = mean(c[-20:])
+    d = [c[i] - c[i - 1] for i in range(n - 14, n)]
+    up, dn = sum(x for x in d if x > 0) / 14, -sum(x for x in d if x < 0) / 14
+    rsi = 100 - 100 / (1 + up / dn) if dn else 100.0
+    tr = [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) for i in range(n - 14, n)]
+    atr = mean(tr) / c[-1] * 100
+    t = clip(0.5 * r5 / (sig * 5 ** .5) + 0.5 * r20 / (sig * 20 ** .5), -3, 3)
+    score = 0.6 * t + 0.8 * (pos - 0.5) * 2
+    if volr and volr > 1.2:
+        score *= 1 + 0.25 * min(volr - 1.2, 1)
+    if rsi > 75:
+        score -= 1.0
+    elif rsi < 25:
+        score += 1.0
+    sign = 1 if score >= 0 else -1
+    agree = sum([r5 * sign > 0, r20 * sign > 0, (c[-1] - sma20) * sign > 0,
+                 (pos > 0.6) if sign > 0 else (pos < 0.4), (volr is None or volr > 1) and ret1 * sign > 0])
+    return {"price": c[-1], "ret1": ret1 * 100, "z": ret1 / sig, "volr": volr, "score": score, "rsi": rsi,
+            "atr": max(atr, 0.05), "agree": agree, "r5": r5 * 100, "r20": r20 * 100}
+
+
+def collect_movers(markets):
+    """Fetch stock/crypto history (cached), then build the momentum and potential lists."""
+    MV.update({"mom": [], "pot": [], "asof": "", "n": {}})
+    if not movers_on():
+        return
+    cfg = mvc()
+    ind = [(s if "." in s else s + ".NS", nm, "India", "\u20b9") for s, nm in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS)]
+    us = [(s, nm, "US", "$") for s, nm in (cfg.get("us_stocks") or DEFAULT_US_STOCKS)]
+    names = {c["symbol"]: c["name"] for c in CRYPTO_ALL}
+    ch = [(s + "-USD", names.get(s, s), "Crypto", "$") for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST)]
+    cache = cache_get("movers") or {}
+    fresh, got, miss = {}, {}, []
+    for sym, nm, grp, cur in ind + us + ch:
+        try:
+            fresh[sym] = fetch_stock(sym)
+            got[sym] = fresh[sym]
+        except Exception as e:
+            miss.append(sym)
+            old = cache.get(sym)
+            if old and time.time() - old.get("t", 0) < 5 * 86400:
+                got[sym] = old
+            print(f"[movers] {sym}: {e}", file=sys.stderr)
+    if fresh:
+        cache.update(fresh)
+        cache_put("movers", cache)
+    rows = []
+    for sym, nm, grp, cur in ind + us + ch:
+        if sym in got:
+            try:
+                rows.append(dict(mv_stats(got[sym], use_vol=(grp != "Crypto")), name=nm, sym=sym.split(".")[0].replace("-USD", ""), g=grp, cur=cur))
+            except Exception as e:
+                print(f"[movers] stats {sym}: {e}", file=sys.stderr)
+    # indices, commodities, currencies already loaded for the mood boards
+    others = [(slug, a["name"], a.get("group", "Global"), "") for slug, a in ((x["slug"], x) for x in G["assets"])]
+    for slug, nm, grp, cur in others:
+        pts = G["daily"].get(slug)
+        if pts and len(pts) >= 30:
+            cl = [p[1] for p in pts[-130:]]
+            try:
+                rows.append(dict(mv_stats({"c": cl, "h": cl, "l": cl, "v": [0] * len(cl)}, False), name=nm, sym=slug, g=("Crypto" if grp == "Crypto" else "Global"), cur=("$" if grp == "Crypto" else cur), slug=slug))
+            except Exception:
+                pass
+    for s in CONFIG["indian_symbols"]:
+        if s["slug"] == "india-vix" or s["slug"] not in markets:
+            continue
+        cl = [p[1] for p in markets[s["slug"]]["pts"][-130:]]
+        if len(cl) >= 30:
+            rows.append(dict(mv_stats({"c": cl, "h": cl, "l": cl, "v": [0] * len(cl)}, False), name=s["name"], sym=s["slug"], g="India", cur="", slug=s["slug"]))
+    # --- momentum: big move on above-average volume
+    mom = []
+    min_mv, min_z, min_v = cfg.get("min_move_pct", 1.5), cfg.get("min_sigma", 1.5), cfg.get("min_volume_ratio", 1.2)
+    for r in rows:
+        big = abs(r["ret1"]) >= (1.0 if r["volr"] is None else min_mv) and abs(r["z"]) >= (2.0 if r["volr"] is None else min_z)
+        if r["g"] == "Crypto":
+            continue   # crypto momentum comes from the wider 24h table below
+        if big and (r["volr"] is None or r["volr"] >= min_v):
+            mom.append(dict(r, chg=r["ret1"], rank=abs(r["z"]) * min(r["volr"] or 1, 3)))
+    cmin, vmin = cfg.get("min_crypto_move_pct", 5.0), cfg.get("min_crypto_volume_usd", 5e6)
+    for c in CRYPTO_ALL:
+        if c["symbol"].upper() in STABLES or c["ch24"] is None:
+            continue
+        vr = (1 + c["volch"] / 100) if c.get("volch") is not None else None
+        if abs(c["ch24"]) >= cmin and (c.get("vol") or 0) >= vmin and (vr is None or vr >= 1.0):
+            mom.append({"name": c["name"], "sym": c["symbol"], "g": "Crypto", "cur": "$", "price": c["usd"], "chg": c["ch24"],
+                        "volr": vr, "z": None, "rank": abs(c["ch24"]) * min(max(vr or 1, 1), 3), "coin": c})
+    # --- potential: transparent score from past price, range and volume
+    pot = [r for r in rows if abs(r["score"]) >= cfg.get("min_score", 1.0)]
+    MV["mom"], MV["pot"] = mom, pot
+    MV["asof"] = (datetime.now(timezone.utc) + IST).strftime("%d %b %Y, %H:%M IST")
+    MV["n"] = {"stocks": len([r for r in rows if r["g"] in ("India", "US")]), "crypto": len(CRYPTO_ALL), "all": len(rows), "miss": len(miss)}
+    print(f"movers: {len(rows)} assets analysed ({len(miss)} fetch failures) | momentum {len(mom)} | potential {len(pot)}")
+
+
+MV_PAGE_N = 8
+MV_JS = """<script>(function(){var s=document.getElementById('mv');if(!s)return;var b=s.querySelectorAll('.chips button');
+b.forEach(function(x){x.onclick=function(){b.forEach(function(y){y.className=''});x.className='on';var g=x.getAttribute('data-g');
+s.querySelectorAll('tr[data-g]').forEach(function(r){r.hidden=!(g==='all'||r.getAttribute('data-g')===g)})}})})();</script>"""
+
+
+def mv_price(r):
+    if r["cur"] == "\u20b9":
+        return "\u20b9" + indian(r["price"])
+    if r["cur"] == "$":
+        return "$" + (fmt_usd(r["price"]) if r["price"] < 1000 else f'{r["price"]:,.0f}')
+    return f'{r["price"]:,.2f}'
+
+
+def mv_name(r):
+    link = ""
+    if r.get("coin"):
+        link = url(coin_slug(r["coin"]) + "/") if any(c["id"] == r["coin"]["id"] for c in (CRYPTO_TOP or [])) else ""
+    elif r.get("slug"):
+        link = url(r["slug"] + "-today/")
+    nm = esc(r["name"])
+    return (f'<a href="{link}">{nm}</a>' if link else nm) + f'<span class="bdg">{esc(r["g"])}</span>'
+
+
+CRYPTO_TOP = []
+
+
+def mv_mom_row(r):
+    vol = f'{r["volr"]:.1f}x' if r["volr"] else "n/a"
+    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div></td>'
+            f'<td class="n">{mv_price(r)}</td><td class="n">{pct_html(r["chg"])}</td><td class="n">{vol}</td></tr>')
+
+
+def mv_pot_row(r):
+    up = r["score"] > 0
+    a = r["atr"]
+    lo, hi = (a * 0.5, a) if up else (-a, -a * 0.5)
+    strength = "Strong" if abs(r["score"]) >= 2.0 else "Moderate" if abs(r["score"]) >= 1.4 else "Mild"
+    mv = f'{lo:+.1f}% to {hi:+.1f}%'
+    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div></td>'
+            f'<td>{strength} {"up" if up else "down"}<div class="mut">{r["agree"]} of 5 signals</div></td>'
+            f'<td class="n"><span class="{"up" if up else "down"}">{mv}</span></td></tr>')
+
+
+def mv_table(rows, rowfn, head):
+    if not rows:
+        return '<p class="mut">Nothing meets the test right now.</p>'
+    first, rest = rows[:MV_PAGE_N], rows[MV_PAGE_N:]
+    t = f'<table><thead>{head}</thead><tbody>{"".join(rowfn(r) for r in first)}</tbody></table>'
+    if rest:
+        t += (f'<details><summary>Show all {len(rows)}</summary><table><thead>{head}</thead>'
+              f'<tbody>{"".join(rowfn(r) for r in rest)}</tbody></table></details>')
+    return t
+
+
+def movers_html():
+    if not movers_on() or not (MV["mom"] or MV["pot"] or MV["n"].get("all")):
+        return ""
+    gain = sorted([r for r in MV["mom"] if r["chg"] > 0], key=lambda r: -r["rank"])
+    loss = sorted([r for r in MV["mom"] if r["chg"] < 0], key=lambda r: -r["rank"])
+    pu = sorted([r for r in MV["pot"] if r["score"] > 0], key=lambda r: -r["score"])
+    pd_ = sorted([r for r in MV["pot"] if r["score"] < 0], key=lambda r: r["score"])
+    h1 = '<tr><th>Asset</th><th class="n">Price</th><th class="n">24h</th><th class="n">Volume</th></tr>'
+    h2 = '<tr><th>Asset</th><th>Setup</th><th class="n">Possible move</th></tr>'
+    groups = ["India", "US", "Crypto", "Global"]
+    chips = '<button class="on" data-g="all">All</button>' + "".join(f'<button data-g="{g}">{g}</button>' for g in groups)
+    n = MV["n"]
+    return f"""<section id="mv"><h2>Movers and setups</h2>
+<p class="mut">{n.get("all", 0)} stocks, coins, indices and commodities scanned from daily price and volume data. Updated {esc(MV["asof"])}.</p>
+<div class="chips">{chips}</div>
+<div class="mvg">
+<div class="mvc"><h3>Momentum: last 24 hours</h3><p class="mut">Large moves on above-average volume.</p>
+<h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
+<div class="mvc"><h3>Potential: today and next 24 hours</h3><p class="mut">Where past patterns lean. Not a forecast.</p>
+<h4 class="up">Potential gainers</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Potential losers</h4>{mv_table(pd_, mv_pot_row, h2)}</div>
+</div>
+<p class="note"><strong>Disclaimer:</strong> these lists are based only on past price and volume data. They are statistical screens, not predictions, recommendations or advice, and they do not guarantee any result. Markets can move against any pattern. Do your own research and speak to a registered adviser before you trade.</p>
+<details><summary>How these lists are calculated</summary>
+<p><strong>Momentum.</strong> An asset is listed when its latest daily move is at least {mvc().get("min_move_pct", 1.5)}% (crypto: {mvc().get("min_crypto_move_pct", 5.0)}%), is at least {mvc().get("min_sigma", 1.5)} times its normal daily swing, and trading volume is at least {mvc().get("min_volume_ratio", 1.2)} times its 20-day average (crypto: volume rising, at least $5 million traded). Indices and commodities have no volume data, so they need a larger move (2 times the normal swing). Ranked by how unusual the move is and how heavy the volume is.</p>
+<p><strong>Potential.</strong> Each asset gets a score from its 5-day and 20-day trend (scaled by its normal swing), where it sits in its 20-day high-low range, whether volume confirms, and an adjustment when it looks overbought (RSI above 75) or oversold (below 25). Only scores of 1.0 or more are listed. "Signals" counts how many of five checks agree (5-day trend, 20-day trend, above or below its 20-day average, position in range, volume). "Possible move" is the asset's own average daily range over 14 days, shown as half to one full range in the direction of the lean. It describes how far the asset typically moves in a day, not where it will go.</p></details>
+</section>{MV_JS}"""
+
+
 def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
     hero = mood_hero(moods, fng)
     sections = mood_board(moods, fng)
@@ -1357,7 +1616,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
         fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
     body = f"""<h1 class="hm">Market mood across all markets</h1>
-{hero}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
+{hero}{movers_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
     return page(f"{SITE}: INR exchange rates, Indian market levels, crypto and market mood",
                 "Daily updated INR exchange rates, Nifty and Sensex levels, crypto prices in rupees and market mood scores.",
@@ -1815,6 +2074,7 @@ def main():
                 moods[tf] = m
 
     collect_globals()
+    collect_movers(markets)
     if global_on():
         miss = [a['name'] for a in global_assets() if a['slug'] not in G['daily']]
         print(f"global markets: {len(G['daily'])}/{len(global_assets())} loaded" + (f" | missing: {', '.join(miss)}" if miss else ""))
