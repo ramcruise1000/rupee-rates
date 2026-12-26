@@ -556,7 +556,7 @@ h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;mar
 .mvc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}.mvc h3{margin:.1em 0}.mvc h4{margin:.8em 0 .2em}
 .mvc table{font-size:.84rem}.mvc td,.mvc th{padding:5px 6px}.bdg{font-size:.62rem;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mut);margin-left:6px;vertical-align:middle}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px;border-bottom:1px solid var(--line)}.tabs button{font:inherit;font-size:.88rem;padding:6px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mut);cursor:pointer}.tabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
-.warnline{font-size:.82rem;color:#b45309;margin:.2em 0}.st{margin-top:4px;font-size:.8rem}.st summary{cursor:pointer;color:var(--acc)}.sbox{padding:6px 0}.sbox p{margin:.3em 0;line-height:1.4}.sbox svg{display:block;background:var(--acc2);border-radius:6px}\n.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.more{font:inherit;font-size:.85rem;background:none;border:0;color:var(--acc);cursor:pointer;padding:6px 0}.warnline{font-size:.82rem;color:#b45309;margin:.2em 0}.st{margin-top:4px;font-size:.8rem}.st summary{cursor:pointer;color:var(--acc)}.sbox{padding:6px 0}.sbox p{margin:.3em 0;line-height:1.4}.sbox svg{display:block;background:var(--acc2);border-radius:6px}\n.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
@@ -1775,11 +1775,12 @@ def run_precursors(assets, hist, cfg, md):
                 lean = 1 if (u1 >= 0.58 and u2 >= 0.58) else -1 if (u1 <= 0.42 and u2 <= 0.42) else 0
             good.append((z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean))
         good.sort(reverse=True)
-        for z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean in good[:10]:
+        good = [x for x in good if "recent_big" not in x[1]][:8] + [x for x in good if "recent_big" in x[1]][:2]   # recent_big only restates momentum: shown, never listed
+        for z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean in good:
             lt = {1: " (leans up)", -1: " (leans down)", 0: ""}[lean]
             md.append(f"| {name} | {n1} | {p1 * 100:.1f}% | {l1:.2f}x | {n2} | {p2 * 100:.1f}% | {l2:.2f}x | {'**ACCEPTED**' if ok else 'rejected'}{lt} |")
             print(f"     {f} {name}: older n={n1} {p1 * 100:.1f}% lift {l1:.2f} | newest n={n2} {p2 * 100:.1f}% lift {l2:.2f} => {'ACCEPTED' if ok else 'rejected'}{lt}")
-            if ok and len(rec["rules"]) < 4 and not any((m & r["mask"]) == r["mask"] for r in rec["rules"]):
+            if ok and "recent_big" not in name and len(rec["rules"]) < 4 and not any((m & r["mask"]) == r["mask"] for r in rec["rules"]):
                 rec["rules"].append({"conds": name.split(" + "), "mask": m, "p": round(p2 * 100, 1), "base": round(b_te * 100, 1), "lift": round(l2, 2), "n": n2, "lean": lean})
         if not good:
             md.append("| none | | | | | | | no condition was clearly more likely on the older data |")
@@ -2363,14 +2364,10 @@ def mv_pot_row(r):
 
 
 def mv_table(rows, rowfn, head):
-    if not rows:
-        return '<p class="mut">Nothing meets the test right now.</p>'
-    first, rest = rows[:MV_PAGE_N], rows[MV_PAGE_N:]
-    t = f'<table><thead>{head}</thead><tbody>{"".join(rowfn(r) for r in first)}</tbody></table>'
-    if rest:
-        t += (f'<details><summary>Show all {len(rows)}</summary><table><thead>{head}</thead>'
-              f'<tbody>{"".join(rowfn(r) for r in rest)}</tbody></table></details>')
-    return t
+    """One table holding every row. The page script shows the first few matching the chosen filter and counts the rest."""
+    body = "".join(rowfn(r) for r in rows)
+    return (f'<div class="lst"><table{"" if rows else " hidden"}><thead>{head}</thead><tbody>{body}</tbody></table>'
+            f'<p class="mut empty"{" hidden" if rows else ""}>Nothing meets the test right now.</p><button class="more" hidden></button></div>')
 
 
 def cal_flag(f):
@@ -2436,13 +2433,17 @@ def write_movers_fragments(frames=None):
 
 def mv_js():
     return """<script>(function(){var s=document.getElementById('mv');if(!s)return;var body=document.getElementById('mv-body'),tabs=s.querySelectorAll('.tabs button'),chips=s.querySelectorAll('.chips button');
-var cur='1d',grp='all',base=s.getAttribute('data-base');
-function filt(){body.querySelectorAll('tr[data-g]').forEach(function(r){r.hidden=!(grp==='all'||r.getAttribute('data-g')===grp)})}
+var cur='1d',grp='all',base=s.getAttribute('data-base'),N=%d;
+function render(){body.querySelectorAll('.lst').forEach(function(l){var rows=[].slice.call(l.querySelectorAll('tbody tr[data-g]')),open=l.getAttribute('data-open')==='1',vis=rows.filter(function(r){return grp==='all'||r.getAttribute('data-g')===grp}),k=0;
+rows.forEach(function(r){var m=vis.indexOf(r)>=0;if(m)k++;r.hidden=!(m&&(open||k<=N))});
+var t=l.querySelector('table'),e=l.querySelector('.empty'),b=l.querySelector('.more');if(t)t.hidden=vis.length===0;if(e)e.hidden=vis.length>0;
+if(b){if(vis.length>N){b.hidden=false;b.textContent=open?'Show fewer':'Show all '+vis.length}else b.hidden=true}})}
+body.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.more');if(!b)return;var l=b.parentNode;l.setAttribute('data-open',l.getAttribute('data-open')==='1'?'0':'1');render()});
 function load(f){cur=f;tabs.forEach(function(b){b.className=b.getAttribute('data-f')===f?'on':''});
-fetch(base+'movers/'+f+'.html?v='+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(cur===f){body.innerHTML=h;filt()}}).catch(function(){})}
+fetch(base+'movers/'+f+'.html?v='+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(cur===f){var o=[].map.call(body.querySelectorAll('.st[open]'),function(){return 0});body.innerHTML=h;render()}}).catch(function(){})}
 tabs.forEach(function(b){b.onclick=function(){load(b.getAttribute('data-f'))}});
-chips.forEach(function(b){b.onclick=function(){grp=b.getAttribute('data-g');chips.forEach(function(x){x.className=x===b?'on':''});filt()}});
-setInterval(function(){if(!document.hidden)load(cur)},60000);})();</script>"""
+chips.forEach(function(b){b.onclick=function(){grp=b.getAttribute('data-g');chips.forEach(function(x){x.className=x===b?'on':''});render()}});
+render();setInterval(function(){if(!document.hidden)load(cur)},60000);})();</script>""" % MV_PAGE_N
 
 
 def movers_html():
