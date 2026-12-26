@@ -365,6 +365,8 @@ DEFAULT_GLOBAL_ASSETS = [
     {"symbol": "SI=F", "name": "Silver", "slug": "silver", "group": "Commodities", "kind": "commodity", "unit": "USD per troy ounce", "home": True},
     {"symbol": "BZ=F", "name": "Brent Crude Oil", "slug": "brent-crude", "group": "Commodities", "kind": "commodity", "unit": "USD per barrel", "home": True},
     {"symbol": "CL=F", "name": "WTI Crude Oil", "slug": "wti-crude", "group": "Commodities", "kind": "commodity", "unit": "USD per barrel"},
+    {"symbol": "NG=F", "name": "Natural Gas", "slug": "natural-gas", "group": "Commodities", "kind": "commodity", "unit": "USD per MMBtu"},
+    {"symbol": "HG=F", "name": "Copper", "slug": "copper", "group": "Commodities", "kind": "commodity", "unit": "USD per pound", "dp": 3},
     {"symbol": "BTC-USD", "name": "Bitcoin", "slug": "bitcoin", "group": "Crypto", "kind": "crypto", "unit": "USD", "coin_id": "btc-bitcoin"},
     {"symbol": "ETH-USD", "name": "Ethereum", "slug": "ethereum", "group": "Crypto", "kind": "crypto", "unit": "USD", "coin_id": "eth-ethereum"},
     {"symbol": "USDINR=X", "name": "USD/INR (dollar vs rupee)", "slug": "usd-inr-fx", "group": "Currencies", "kind": "currency", "unit": "INR per US dollar", "dp": 3},
@@ -585,7 +587,7 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 .gx{margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gxh{font-weight:700;font-size:1.05rem}.gxs{font-size:1.5rem;font-weight:800;margin-left:8px}
 .gcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}@media(max-width:560px){.gcols{grid-template-columns:1fr}}
 .gcol{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gcol h3{margin:.2em 0 .4em;font-size:1.05rem}.gcol h4{margin:1em 0 .3em;font-size:.92rem}
-.gg1 h3{color:#0b8a4a}.gf1 h3{color:#c0392b}.gcol ul{list-style:none;margin:0;padding:0}.gcol li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.gg1 h3{color:#0b8a4a}.gf1 h3{color:#c0392b}.gcol ul{list-style:none;margin:0;padding:0;max-height:24em;overflow-y:auto}.gcol li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
 .gcol li a{text-decoration:none;color:var(--fg)}.gcol .gn{font-weight:600}.gcol .gg{font-size:.78rem;color:var(--mut);margin-left:4px}.gcol li b{min-width:2ch;text-align:right}.gcol p{margin:.3em 0}
 .mbar{position:relative;height:8px;border-radius:99px;margin:8px 0 6px;background:linear-gradient(90deg,hsl(0,65%,45%),hsl(60,65%,45%),hsl(120,65%,45%))}
 .mbar .mk{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:2px solid #222;transition:left .6s}
@@ -1305,10 +1307,16 @@ def mood_card_tile(name, href, key, m, kind="mood", grp=""):
             f'<div class="mbar"><i class="mk"{bar} style="left:{clip(sc):.0f}%"></i></div>{spark(hist, sc)}</a>')
 
 
+GSUM_NOTE = ('<p class="mut">Every market, commodity, currency and tracked coin is scored from its own price history. For gold, oil, gas, copper and currencies the score '
+             'is trend strength: extreme greed means a very strong uptrend, extreme fear a very weak one. The overall index above averages only India, US futures, '
+             'world indices and crypto. The "Crypto Fear &amp; Greed" line is a separate published index (alternative.me), so it can differ from the coin scores. '
+             'Our own estimates, not advice.</p>')
+
+
 def gsum_html(ents):
     """Overall index plus extreme greed / extreme fear lists for one time frame.
     ents = (name, href, group, kind, score); kind 'trend' (gold, oil, currencies) is left out: it measures trend, not fear or greed."""
-    es = [e for e in ents if e[3] != "trend"]
+    es = list(ents)
     mood = [e[4] for e in es if e[3] == "mood"]
     avg = sum(mood) / len(mood) if mood else None
 
@@ -1317,7 +1325,9 @@ def gsum_html(ents):
                 f'<b>{e[4]:.0f}</b></li>')
 
     def lst(items, none):
-        return "<ul>" + "".join(li(e) for e in items) + "</ul>" if items else f'<p class="mut">{none}</p>'
+        if not items:
+            return f'<p class="mut">{none}</p>'
+        return "<ul>" + "".join(li(e) for e in items) + "</ul>"
 
     g_ex = sorted([e for e in es if e[4] >= 80], key=lambda e: -e[4])
     g_lean = sorted([e for e in es if 60 <= e[4] < 80], key=lambda e: -e[4])
@@ -1332,7 +1342,7 @@ def gsum_html(ents):
             '<div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>' + lst(g_ex, "No market is in extreme greed on this time frame.") +
             '<h4>Leaning greed <span class="mut">(60 to 80)</span></h4>' + lst(g_lean, "None.") + '</div>'
             '<div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>' + lst(f_ex, "No market is in extreme fear on this time frame.") +
-            '<h4>Leaning fear <span class="mut">(20 to 40)</span></h4>' + lst(f_lean, "None.") + '</div></div>')
+            '<h4>Leaning fear <span class="mut">(20 to 40)</span></h4>' + lst(f_lean, "None.") + '</div></div>' + GSUM_NOTE)
 
 
 GSUM_JS = r"""(function(){
@@ -1340,22 +1350,31 @@ function E(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;'
 function lab(s){return s<20?'Extreme Fear':s<40?'Fear':s<60?'Neutral':s<80?'Greed':'Extreme Greed';}
 function li(e){return '<li><a href="'+E(e.h)+'"><span class="gn">'+E(e.n)+'</span> <span class="gg">'+E(e.g)+'</span></a><b>'+Math.round(e.s)+'</b></li>';}
 function ls(a,no){return a.length?'<ul>'+a.map(li).join('')+'</ul>':'<p class="mut">'+no+'</p>';}
+var CM=null,NOTE=__NOTE__;
 function up(pane){
  var box=pane.querySelector('.gsum');if(!box)return;var es=[];
- pane.querySelectorAll('a.mc[data-kind]').forEach(function(c){var k=c.getAttribute('data-kind');if(k==='trend')return;
+ pane.querySelectorAll('a.mc[data-kind]').forEach(function(c){var k=c.getAttribute('data-kind');
   var v=parseFloat((c.querySelector('.mv')||{}).textContent);if(v!==v)return;
   es.push({n:c.querySelector('.mn').textContent,h:c.getAttribute('href'),g:c.getAttribute('data-g')||'',s:v,k:k});});
+ ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){es.push({n:r[0],h:r[1],g:r[2],s:r[4],k:r[3]});});
  var m=es.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
  function sel(f){return es.filter(f);}
  var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
  var top=a===null?'':'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span></div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets (India, US futures, world indices, crypto). Our own estimate.</div></div>';
- box.innerHTML=top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(sel(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed on this time frame.')+'<h4>Leaning greed <span class="mut">(60 to 80)</span></h4>'+ls(sel(function(e){return e.s>=60&&e.s<80;}).sort(d),'None.')+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(sel(function(e){return e.s<20;}).sort(u),'No market is in extreme fear on this time frame.')+'<h4>Leaning fear <span class="mut">(20 to 40)</span></h4>'+ls(sel(function(e){return e.s>=20&&e.s<40;}).sort(u),'None.')+'</div></div>';
+ box.innerHTML=top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(sel(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed on this time frame.')+'<h4>Leaning greed <span class="mut">(60 to 80)</span></h4>'+ls(sel(function(e){return e.s>=60&&e.s<80;}).sort(d),'None.')+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(sel(function(e){return e.s<20;}).sort(u),'No market is in extreme fear on this time frame.')+'<h4>Leaning fear <span class="mut">(20 to 40)</span></h4>'+ls(sel(function(e){return e.s>=20&&e.s<40;}).sort(u),'None.')+'</div></div>'+NOTE;
 }
+function all(){document.querySelectorAll('.mf').forEach(up);}
+function ld(){fetch('__CM__?v='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(d){CM=d;all();}}).catch(function(){});}
+ld();setInterval(function(){if(!document.hidden)ld();},60000);
 document.querySelectorAll('.mf').forEach(function(p){
  var g=p.querySelector('.mgrid'),t=null;if(!g||!window.MutationObserver)return;
  new MutationObserver(function(){clearTimeout(t);t=setTimeout(function(){up(p);},400);}).observe(g,{subtree:true,childList:true,characterData:true});
 });
 })();"""
+
+
+def gsum_js():
+    return GSUM_JS.replace("__NOTE__", json.dumps(GSUM_NOTE)).replace("__CM__", url("movers/coinmood.json"))
 
 
 def mood_hero(moods, fng):
@@ -1392,6 +1411,7 @@ def mood_hero(moods, fng):
                 if mm.get(tf):
                     ents.append((name, href or url(""), title, kind, mm[tf]["score"]))
                 cards += mood_card_tile(name, href or url(""), kt.replace("{tf}", tf) if kt else None, mm.get(tf), kind, title)
+        ents += coin_moods(tf)
         panes += (f'<div class="mf" data-tf="{tf}"{"" if tf == "daily" else " hidden"}>'
                   f'<div class="gsum">{gsum_html(ents)}</div>'
                   f'<p class="mut">{esc(MF_NOTE[tf])}</p><div class="mgrid">{cards}</div></div>')
@@ -1401,7 +1421,7 @@ def mood_hero(moods, fng):
           "t.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-tf'));});});"
           "var k='daily';try{k=localStorage.getItem('mf')||k;}catch(e){}"
           "if(!document.querySelector('.mf[data-tf=\"'+k+'\"]'))k='daily';if(k!=='daily')show(k);})();</script>")
-    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}<script>{GSUM_JS}</script>'
+    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}<script>{gsum_js()}</script>'
             '<p class="mut">Score 0 to 100. Red is fear or weak, green is greed or strong. The line graph shows the recent history of the score. '
             'Scores update live; the Fear and Greed card is a separate published index. Our own estimate, not advice; '
             'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
@@ -1435,7 +1455,8 @@ def ycy(s):
     return YAHOO_CRYPTO.get(s, s + "-USD")
 
 
-DEFAULT_CRYPTO_HIST = ["XRP", "BNB", "SOL", "DOGE", "ADA", "TRX", "AVAX", "LINK", "DOT", "LTC", "BCH", "XLM", "SHIB", "UNI", "ATOM", "NEAR", "APT", "HBAR"]
+DEFAULT_CRYPTO_HIST = ["XRP", "BNB", "SOL", "DOGE", "ADA", "TRX", "AVAX", "LINK", "DOT", "LTC", "BCH", "XLM", "SHIB", "UNI", "ATOM", "NEAR", "APT", "HBAR",
+                       "ETC", "FIL", "AAVE", "XMR", "ALGO", "VET", "ICP", "XTZ", "SAND", "MANA", "GRT", "CRV"]
 CRYPTO_ALL = []   # filled by fetch_crypto: top coins with 1h/24h/7d/30d change and 24h volume
 CRYPTO_TOP = []
 MV_FRAMES = [("15m", "15 min", "15-minute bars"), ("1h", "1 hour", "hourly bars"), ("4h", "4 hours", "four-hour bars built from hourly bars"),
@@ -2231,11 +2252,18 @@ def mv_refresh(a, markets, which, now):
             print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
             continue
         r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), t=int(S.get("t") or now.timestamp()))
+        if a["g"] == "Crypto" and a["sym"].upper() not in ("BTC", "ETH") and f in COIN_TF:
+            try:   # our own fear/greed score for this coin on this time frame (same method as the market cards)
+                m = mood_g(S["c"], COIN_TF[f])
+                r["md"] = round(m[0], 1) if m else None
+            except Exception:
+                r["md"] = None
         ROWS[f][a["key"]] = r
     return ok
 
 
-MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc")
+COIN_TF = {"15m": "15min", "1h": "hourly", "1d": "daily", "1w": "weekly", "1m": "monthly"}
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc", "md")
 MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
             "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
 
@@ -2268,7 +2296,7 @@ def mv_save(parts=("intra", "daily")):
         def pack(r):   # the study fields are only needed for rows that can appear in a list
             v = [r.get(x) for x in MV_KEYS]
             if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5 and not r.get("ev") and r.get("pc") is None:
-                v[9:] = [None] * (len(MV_KEYS) - 9)
+                v[9:-1] = [None] * (len(MV_KEYS) - 10)
             return v
         rows = {f: {k: pack(r) for k, r in ROWS[f].items()} for f in frames}
         with open(path, "w", encoding="utf-8") as fh:
@@ -2321,7 +2349,25 @@ def run_live_movers(now):
         MV["intra"] = mv_stamp(now)
         mv_save(("intra",))
     write_movers_fragments(MV_INTRA + ("1d",))
+    write_coinmood()
     print(f"movers: refreshed {got} open-market assets")
+
+
+def coin_moods(tf):
+    """[(name, href, group, kind, score)] for tracked coins (besides Bitcoin and Ethereum) on one mood time frame."""
+    out = []
+    f = next((k for k, v in COIN_TF.items() if v == tf), None)
+    for r in (ROWS.get(f) or {}).values() if f else []:
+        if r.get("g") == "Crypto" and r.get("md") is not None:
+            out.append((r["name"], url("crypto/"), "Crypto coin", "coin", r["md"]))
+    return out
+
+
+def write_coinmood():
+    d = {tf: [[n, h, g, k, sc] for n, h, g, k, sc in coin_moods(tf)] for tf in COIN_TF.values()}
+    os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
+    with open(os.path.join(OUT, "movers", "coinmood.json"), "w", encoding="utf-8") as fh:
+        json.dump(d, fh, separators=(",", ":"))
 
 
 def mv_lists(f):
@@ -3118,6 +3164,7 @@ def main():
                         coins, fng, usd_inr, history, today))
     if movers_on():
         write_movers_fragments()
+        write_coinmood()
     if fx and MODS.get("currency", True):
         for c in CURS:
             if c["code"] in fx:
