@@ -556,7 +556,7 @@ h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;mar
 .mvc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}.mvc h3{margin:.1em 0}.mvc h4{margin:.8em 0 .2em}
 .mvc table{font-size:.84rem}.mvc td,.mvc th{padding:5px 6px}.bdg{font-size:.62rem;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mut);margin-left:6px;vertical-align:middle}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px;border-bottom:1px solid var(--line)}.tabs button{font:inherit;font-size:.88rem;padding:6px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mut);cursor:pointer}.tabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
-.st{margin-top:4px;font-size:.8rem}.st summary{cursor:pointer;color:var(--acc)}.sbox{padding:6px 0}.sbox p{margin:.3em 0;line-height:1.4}.sbox svg{display:block;background:var(--acc2);border-radius:6px}\n.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.warnline{font-size:.82rem;color:#b45309;margin:.2em 0}.st{margin-top:4px;font-size:.8rem}.st summary{cursor:pointer;color:var(--acc)}.sbox{padding:6px 0}.sbox p{margin:.3em 0;line-height:1.4}.sbox svg{display:block;background:var(--acc2);border-radius:6px}\n.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
@@ -1355,6 +1355,13 @@ DEFAULT_US_STOCKS = [("AAPL", "Apple"), ("MSFT", "Microsoft"), ("NVDA", "Nvidia"
     ("NFLX", "Netflix"), ("AMD", "AMD"), ("ORCL", "Oracle"), ("ADBE", "Adobe"), ("CRM", "Salesforce"), ("BAC", "Bank of America"),
     ("KO", "Coca-Cola"), ("PEP", "PepsiCo"), ("DIS", "Disney"), ("INTC", "Intel"), ("PLTR", "Palantir"), ("COIN", "Coinbase"),
     ("MSTR", "Strategy (MicroStrategy)"), ("BA", "Boeing"), ("UBER", "Uber"), ("PYPL", "PayPal")]
+YAHOO_CRYPTO = {"UNI": "UNI7083-USD", "APT": "APT21794-USD"}   # Yahoo's own ids where plain TICKER-USD returns 404
+
+
+def ycy(s):
+    return YAHOO_CRYPTO.get(s, s + "-USD")
+
+
 DEFAULT_CRYPTO_HIST = ["XRP", "BNB", "SOL", "DOGE", "ADA", "TRX", "AVAX", "LINK", "DOT", "LTC", "BCH", "XLM", "SHIB", "UNI", "ATOM", "NEAR", "APT", "HBAR"]
 CRYPTO_ALL = []   # filled by fetch_crypto: top coins with 1h/24h/7d/30d change and 24h volume
 CRYPTO_TOP = []
@@ -1371,9 +1378,9 @@ MV_PAGE_N = 8
 
 
 # ================================================================ back-test and calibration of the Potential score
-BT_FETCH = {"m15": ("1mo", "15m"), "h1": ("6mo", "1h"), "d1": ("5y", "1d")}
+BT_FETCH = {"m15": ("60d", "15m"), "h1": ("2y", "1h"), "d1": ("5y", "1d")}
 BT_FRAMES = [("15m", "m15", 1), ("1h", "h1", 1), ("4h", "h1", 4), ("1d", "d1", 1), ("1w", "d1", 5)]   # frame, base, bars per step (7 for crypto weeks)
-BT_GRID = [{"t": t, "pos": p, "vol": 0.25, "rsi": r} for t in (-0.6, -0.3, 0, 0.3, 0.6, 1.0) for p in (-0.8, -0.4, 0, 0.4, 0.8, 1.2) for r in (-1.0, 0, 1.0)]
+BT_GRID = [{"t": t, "pos": p, "vol": 0.25, "rsi": r, "ext": e} for t in (-0.6, 0, 0.6, 1.0) for p in (-0.8, 0, 0.8) for r in (-1.0, 0, 1.0) for e in (0, 2.0, 2.5)]
 BT_THR = (0.8, 1.0, 1.4)
 CAL_FILE = os.path.join(DATA, "calibration.json")
 
@@ -1433,7 +1440,7 @@ def run_backtest():
     uni = cfg.get("backtest_universe", ["crypto"])
     assets = []
     if "crypto" in uni:
-        assets += [(s + "-USD", "Crypto") for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST)] + [("BTC-USD", "Crypto"), ("ETH-USD", "Crypto")]
+        assets += [(ycy(s), "Crypto") for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST)] + [("BTC-USD", "Crypto"), ("ETH-USD", "Crypto")]
     if "india" in uni:
         assets += [((s if "." in s else s + ".NS"), "India") for s, _ in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS)]
     if "us" in uni:
@@ -1516,6 +1523,10 @@ def run_backtest():
         md.append(f"**{f}** score bands (current weights): " + "; ".join(f"{b['band']} n={b['n']} hit={b['hit']}%" for b in rec["buckets"]) + f" | stronger score gives higher hit rate: {rec['aligned']}")
         if rec["patterns"]:
             md.append("  - patterns: " + ", ".join(f"{MV_PAT[p][0]} n={x['n']} hit={x['hit']}% avg={x['avg']:+.3f}%" for p, x in rec["patterns"].items()))
+    try:
+        run_eventstudy(assets, hist, cost, cfg, md)
+    except Exception as e:
+        print("[eventstudy] failed:", e, file=sys.stderr)
     sp = os.environ.get("GITHUB_STEP_SUMMARY")
     if sp:
         with open(sp, "a", encoding="utf-8") as fh:
@@ -1538,6 +1549,161 @@ def load_calibration():
         for f, rec in MV_CAL.get("frames", {}).items():
             if rec.get("accepted") and rec.get("best"):
                 MV_W[f] = dict(rec["best"]["W"])
+
+
+# ================================================================ big-move study
+EV_THR = {"15m": 1.5, "1h": 2.5, "4h": 4.0, "1d": 5.0, "1w": 10.0, "1m": 20.0}   # a "big move" in each frame, in percent
+EV_CONDS = ["all", "surge", "vol_hi", "vol_lo", "with_trend", "against_trend", "breakout", "stretched", "strong_close", "weak_close", "after_quiet", "second_bar"]
+EV_TXT = {"all": "any big move", "surge": "volume at least 2x normal", "vol_hi": "volume 1.2x to 2x normal", "vol_lo": "volume below 1.2x normal",
+          "with_trend": "moving with the prior 20-bar trend", "against_trend": "moving against the prior 20-bar trend",
+          "breakout": "breaking the 20-bar high or low", "stretched": "already stretched (RSI beyond 75 or 25)",
+          "strong_close": "closing near the bar's extreme", "weak_close": "closing away from the bar's extreme",
+          "after_quiet": "after a quiet spell", "second_bar": "following a big move in the same direction"}
+ES = {}   # last big-move study, loaded from data/eventstudy.json
+
+
+def ev_conds(c, h, l, v, i, use_vol, intra, thr):
+    """Direction (+1/-1) of the bar at i and a bit mask of which EV_CONDS describe the situation. Uses bars up to i only."""
+    d = 1 if c[i] > c[i - 1] else -1
+    F = mv_feat(c, h, l, v, i, use_vol, intra)
+    on = {"all": True}
+    volr = F["volr"]
+    on["surge"] = volr is not None and volr >= 2.0
+    on["vol_hi"] = volr is not None and 1.2 <= volr < 2.0
+    on["vol_lo"] = volr is not None and volr < 1.2
+    prior = c[i - 1] / c[i - 21] - 1
+    on["with_trend"] = prior * d > 0
+    on["against_trend"] = prior * d < 0
+    on["breakout"] = (c[i] >= max(h[i - 20:i])) if d > 0 else (c[i] <= min(l[i - 20:i]))
+    on["stretched"] = (F["rsi"] > 75) if d > 0 else (F["rsi"] < 25)
+    rng = h[i] - l[i]
+    loc = (c[i] - l[i]) / rng if rng > 0 else 0.5
+    on["strong_close"] = (loc >= 0.8) if d > 0 else (loc <= 0.2)
+    on["weak_close"] = (loc <= 0.4) if d > 0 else (loc >= 0.6)
+    if i >= 55:
+        def atr(a, b):
+            return mean([max(h[j] - l[j], abs(h[j] - c[j - 1]), abs(l[j] - c[j - 1])) for j in range(a, b)])
+        on["after_quiet"] = atr(i - 14, i) < 0.8 * atr(i - 50, i)
+    pr = (c[i - 1] / c[i - 2] - 1) * 100
+    on["second_bar"] = pr * d >= thr * 0.6
+    return d, sum(1 << k for k, name in enumerate(EV_CONDS) if on.get(name))
+
+
+def ev_tstat(xs):
+    n = len(xs)
+    if n < 2:
+        return 0.0
+    m = mean(xs)
+    sd = max(sum((x - m) ** 2 for x in xs) / n, 1e-18) ** 0.5
+    return m / sd * n ** 0.5
+
+
+def run_eventstudy(assets, hist, cost, cfg, md):
+    """Collect every big move in the history, record what came before and what followed, and keep only rules that also hold on the newest data."""
+    thr_map = dict(EV_THR, **cfg.get("event_move_pct", {}))
+    out = {"date": (datetime.now(timezone.utc) + IST).strftime("%d %b %Y"), "cost_pct": round(cost * 100, 2), "frames": {},
+           "groups": sorted({g for _, g in assets})}
+    md += ["", "## Big-move study", "",
+           "Every bar that moved at least the 'big move' size (15 min 1.5%, 1 hour 2.5%, 4 hours 4%, 1 day 5%, 1 week 10%) is an event. 'Next bar' is measured in the direction of the big move: positive means it carried on, negative means it reversed.", ""]
+    for f, base, k in BT_FRAMES:
+        thr = thr_map[f]
+        ev = []
+        for sym, g in assets:
+            S = hist.get((sym, base))
+            if not S:
+                continue
+            S = mv_agg(S, 7 if (f == "1w" and g == "Crypto") else k)
+            if not S or len(S["c"]) < 120:
+                continue
+            c, h, l, v = S["c"], S["h"], S["l"], S["v"]
+            n = len(c)
+            usev = any(v)
+            for i in range(55, n - 3):
+                if abs(c[i] / c[i - 1] - 1) * 100 >= thr:
+                    d, mask = ev_conds(c, h, l, v, i, usev, f in MV_INTRA, thr)
+                    ev.append((i / n, mask, (c[i + 1] / c[i] - 1) * d, (c[i + 3] / c[i] - 1) * d))
+        if len(ev) < 60:
+            print(f"{f}: only {len(ev)} big moves of {thr}% or more, skipped")
+            md.append(f"**{f}**: only {len(ev)} big moves of {thr}% or more in the history, too few to study.")
+            continue
+        train, test = [e for e in ev if e[0] < 0.7], [e for e in ev if e[0] >= 0.7]
+        rec = {"thr": thr, "events": len(ev), "conds": {}, "rules": []}
+        print(f"{f}: {len(ev)} big moves of {thr}%+ ({len(train)} older, {len(test)} newest)")
+        md += [f"**{f}**: {len(ev)} events of {thr}% or more.", "", "| Situation | Events | Carried on | Next bar | Next 3 bars |", "|---|---|---|---|---|"]
+        cands = []
+        for kx, name in enumerate(EV_CONDS):
+            sub = [e for e in ev if e[1] >> kx & 1]
+            if len(sub) < 15:
+                continue
+            o1 = [e[2] for e in sub]
+            rec["conds"][name] = {"n": len(sub), "cont": round(sum(1 for x in o1 if x > 0) / len(sub) * 100, 1), "avg1": round(mean(o1) * 100, 3),
+                                  "avg3": round(mean([e[3] for e in sub]) * 100, 3)}
+            c_ = rec["conds"][name]
+            md.append(f"| {EV_TXT[name]} | {c_['n']} | {c_['cont']}% | {c_['avg1']:+.2f}% | {c_['avg3']:+.2f}% |")
+            tr = [e[2] for e in train if e[1] >> kx & 1]
+            if len(tr) >= 30:
+                sign = 1 if mean(tr) > 0 else -1
+                t_tr = ev_tstat([x * sign - cost for x in tr])
+                if t_tr >= 2.0:
+                    te = [e[2] for e in test if e[1] >> kx & 1]
+                    pn = [x * sign - cost for x in te]
+                    ok = len(te) >= 20 and mean(pn) > 0 and ev_tstat(pn) >= 1.5
+                    cands.append((t_tr, name, sign, len(tr), len(te), round(sum(1 for x in te if x * sign > 0) / max(len(te), 1) * 100, 1),
+                                  round(mean(pn) * 100, 3) if te else 0, round(ev_tstat(pn), 2), ok))
+        md.append("")
+        for t_tr, name, sign, ntr, nte, hit, avg, tt, ok in sorted(cands, reverse=True)[:6]:
+            tag = "ACCEPTED" if ok else "rejected"
+            print(f"     rule: {EV_TXT[name]} -> {'carries on' if sign > 0 else 'reverses'} | train n={ntr} t={t_tr:.1f} | test n={nte} hit={hit}% net={avg:+.3f}% t={tt} => {tag}")
+            md.append(f"- {EV_TXT[name]}: {'carried on' if sign > 0 else 'reversed'}. Older data n={ntr}, t={t_tr:.1f}. Newest data n={nte}, right {hit}%, net {avg:+.3f}% per signal, t={tt}. **{tag}**")
+            if ok and len(rec["rules"]) < 3:
+                rec["rules"].append({"cond": name, "sign": sign, "n_test": nte, "hit": hit, "avg": avg, "t": tt})
+        if not cands:
+            print("     no situation was strong enough on the older data to test")
+            md.append("- No situation was strong enough on the older data to be tested.")
+        md.append("")
+        out["frames"][f] = rec
+    if out["frames"]:
+        os.makedirs(DATA, exist_ok=True)
+        json.dump(out, open(os.path.join(DATA, "eventstudy.json"), "w", encoding="utf-8"), separators=(",", ":"))
+        print("saved data/eventstudy.json")
+
+
+def load_eventstudy():
+    global ES
+    try:
+        ES = json.load(open(os.path.join(DATA, "eventstudy.json"), encoding="utf-8"))
+    except Exception:
+        ES = {}
+
+
+def mv_events(f):
+    """Rows whose latest big move matches a rule that held up on recent data: [(row, rule, predicted direction)]."""
+    rules = ((ES.get("frames") or {}).get(f) or {}).get("rules") or []
+    out = []
+    groups = ES.get("groups") or []
+    for r in ROWS[f].values():
+        ev = r.get("ev")
+        if not ev or r["g"] not in groups:   # a rule only applies to the kind of asset it was tested on
+            continue
+        d, mask = ev
+        for rule in rules:
+            if mask >> EV_CONDS.index(rule["cond"]) & 1:
+                out.append((r, rule, d * rule["sign"]))
+                break
+    return sorted(out, key=lambda x: -abs(x[0]["ret1"]))
+
+
+def mv_ev_row(x):
+    r, rule, pd = x
+    up = pd > 0
+    a = r["atr"]
+    lo, hi = (a * 0.5, a) if up else (-a, -a * 0.5)
+    dp = 2 if a < 1 else 1
+    move = "up" if r["ev"][0] > 0 else "down"
+    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+            f'<td>{"Carry on" if rule["sign"] > 0 else "Reverse"}, {"up" if up else "down"}'
+            f'<div class="mut">Big move {move} ({r["ret1"]:+.1f}%), {esc(EV_TXT[rule["cond"]])}. Recent test: right {rule["hit"]}% of {rule["n_test"]}</div></td>'
+            f'<td class="n"><span class="{"up" if up else "down"}">{lo:+.{dp}f}% to {hi:+.{dp}f}%</span></td></tr>')
 
 
 def cal_thr(f):
@@ -1687,7 +1853,7 @@ def mv_piv(H, L, C):
     return [rs(p), rs(2 * p - L), rs(2 * p - H), rs(p + H - L), rs(p - (H - L))]   # P, R1, S1, R2, S2
 
 
-MV_W0 = {"t": 0.6, "pos": 0.8, "vol": 0.25, "rsi": 1.0}   # weights of the Potential score; calibration may replace them per time frame
+MV_W0 = {"t": 0.6, "pos": 0.8, "vol": 0.25, "rsi": 1.0, "ext": 0}   # weights of the Potential score; calibration may replace them per time frame
 MV_W = {f: dict(MV_W0) for f, _, _ in MV_FRAMES}
 MV_CAL = {}   # last back-test summary, loaded from data/calibration.json
 
@@ -1720,10 +1886,12 @@ def mv_combine(F, W):
         score -= W["rsi"]
     elif F["rsi"] < 25:
         score += W["rsi"]
+    if W.get("ext") and abs(score) >= W["ext"]:
+        score = -score   # a very stretched reading is treated as exhaustion: the lean flips
     return score
 
 
-def mv_stats(s, use_vol=True, intra=False, hl=True, W=None):
+def mv_stats(s, use_vol=True, intra=False, hl=True, W=None, ev_back=0, f="1d"):
     """Everything the two lists and the study panel need from one bar series (closes, highs, lows, volumes)."""
     c, h, l, v = s["c"], s["h"], s["l"], s["v"]
     n = len(c)
@@ -1756,12 +1924,19 @@ def mv_stats(s, use_vol=True, intra=False, hl=True, W=None):
             score += dirn * (0.5 + clip((an[1] / an[0] - 0.5) * 3, -1, 1))
         else:
             score += dirn * 0.3
+    evr = None
+    ei = n - 1 - ev_back   # the latest COMPLETED bar when the market is open, so a half-formed bar never counts as an event
+    if ei >= 25 and abs(c[ei] / c[ei - 1] - 1) * 100 >= EV_THR.get(f, 99):
+        try:
+            evr = list(ev_conds(c, h, l, v, ei, use_vol, intra, EV_THR[f]))
+        except Exception:
+            evr = None
     sign = 1 if score >= 0 else -1
     agree = sum([r5 * sign > 0, r20 * sign > 0, (c[-1] - sma20) * sign > 0,
                  (pos > 0.6) if sign > 0 else (pos < 0.4), (volr is None or volr > 1) and ret1 * sign > 0])
     return {"price": rs(c[-1]), "ret1": round(ret1 * 100, 3), "z": round(ret1 / sig, 2), "volr": None if volr is None else round(volr, 2),
             "score": round(score, 2), "atr": round(max(atr, 0.02), 3), "agree": agree,
-            "pat": pat, "an": an, "piv": piv, "ppiv": ppiv, "r10": r10, "v10": v10, "tr": [ups, vt]}
+            "pat": pat, "an": an, "piv": piv, "ppiv": ppiv, "r10": r10, "v10": v10, "tr": [ups, vt], "ev": evr}
 
 
 def mv_assets(markets):
@@ -1773,7 +1948,7 @@ def mv_assets(markets):
         out.append({"key": s, "name": nm, "sym": s, "g": "US", "cur": "$", "kind": "ohlc", "ysym": s, "mkt": "us"})
     names = {c["symbol"]: c["name"] for c in CRYPTO_ALL}
     for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST):
-        out.append({"key": s, "name": names.get(s, s), "sym": s, "g": "Crypto", "cur": "$", "kind": "ohlc", "ysym": s + "-USD", "mkt": "crypto"})
+        out.append({"key": s, "name": names.get(s, s), "sym": s, "g": "Crypto", "cur": "$", "kind": "ohlc", "ysym": ycy(s), "mkt": "crypto"})
     for a in (global_assets() if global_on() else []):
         cr = a.get("group") == "Crypto"
         out.append({"key": a["slug"], "name": a["name"], "sym": a["symbol"].replace("-USD", "") if cr else a["slug"], "g": "Crypto" if cr else "Global",
@@ -1823,7 +1998,7 @@ def mv_refresh(a, markets, which, now):
         if not S:
             continue
         try:
-            r = mv_stats(S, use_vol=(a["kind"] == "ohlc" and a["g"] != "Crypto" and f != "1m"), intra=f in MV_INTRA, hl=(a["kind"] == "ohlc"), W=MV_W[f])
+            r = mv_stats(S, use_vol=(a["kind"] == "ohlc" and a["g"] != "Crypto" and f != "1m"), intra=f in MV_INTRA, hl=(a["kind"] == "ohlc"), W=MV_W[f], ev_back=(1 if mv_is_open(a, now) else 0), f=f)
         except Exception as e:
             print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
             continue
@@ -1832,7 +2007,7 @@ def mv_refresh(a, markets, which, now):
     return ok
 
 
-MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr")
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev")
 MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
             "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
 
@@ -1864,7 +2039,7 @@ def mv_save(parts=("intra", "daily")):
 
         def pack(r):   # the study fields are only needed for rows that can appear in a list
             v = [r.get(x) for x in MV_KEYS]
-            if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5:
+            if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5 and not r.get("ev"):
                 v[9:] = [None] * (len(MV_KEYS) - 9)
             return v
         rows = {f: {k: pack(r) for k, r in ROWS[f].items()} for f in frames}
@@ -1881,6 +2056,7 @@ def collect_movers(markets):
     if not movers_on():
         return
     load_calibration()
+    load_eventstudy()
     mv_load()
     now = datetime.now(timezone.utc)
     assets = mv_assets(markets)
@@ -1903,6 +2079,7 @@ def run_live_movers(now):
     if not movers_on():
         return
     load_calibration()
+    load_eventstudy()
     mv_load()
     if not ROWS["1d"]:
         print("[movers] no saved rows yet; the next full rebuild creates them", file=sys.stderr)
@@ -2002,9 +2179,13 @@ def mv_study(r):
     else:
         past = ""
     vtxt = f"; volume {'up' if vt and vt > 105 else 'down' if vt and vt < 95 else 'flat'} ({vt - 100:+d}% vs the 5 bars before)" if vt else ""
+    evt = ""
+    if r.get("ev"):
+        names = [EV_TXT[k] for j, k in enumerate(EV_CONDS) if r["ev"][1] >> j & 1 and k != "all"]
+        evt = f'<p>Big {"up" if r["ev"][0] > 0 else "down"} move: {esc("; ".join(names)) if names else "no other feature"}.</p>'
     return (f'<details class="st"><summary>Study</summary><div class="sbox">{svg}<div class="mut">Last 10 bars, oldest left. Return above the line, volume below.</div>'
             f'<p><b>{esc(lab)}</b>{" (leans up)" if dirn > 0 else " (leans down)" if dirn < 0 else ""}. {ups} of 10 bars up, {tot:+.1f}% in total{vtxt}.</p>'
-            f'<p>Latest close is {close}, measured against the previous bar\'s levels.</p>'
+            f'{evt}<p>Latest close is {close}, measured against the previous bar\'s levels.</p>'
             f'<p>Levels for the next bar: S2 {s2} &middot; S1 {s1} &middot; pivot {p} &middot; R1 {r1} &middot; R2 {r2}.</p>'
             f'{"<p>" + esc(past) + "</p>" if past else ""}</div></details>')
 
@@ -2038,6 +2219,20 @@ def mv_table(rows, rowfn, head):
     return t
 
 
+def cal_flag(f):
+    """One line for the Potential card: what the last back-test found for this time frame."""
+    rec = ((MV_CAL or {}).get("frames") or {}).get(f)
+    if not rec:
+        return ""
+    t = rec["best"]["test"] if rec.get("accepted") and rec.get("best") else rec["default"]["test"]
+    if t["n"] < 20:
+        return ""
+    good = t["hit"] >= 52 and t["avg"] > 0
+    msg = (f'Recent check: the next bar moved the predicted way {t["hit"]}% of {t["n"]} times' +
+           ("." if good else ", no better than chance after trading costs."))
+    return f'<p class="{"mut" if good else "warnline"}">{esc(msg)}</p>'
+
+
 def mv_panel(f):
     mom, pot = mv_lists(f)
     label = next(x[1] for x in MV_FRAMES if x[0] == f)
@@ -2048,14 +2243,24 @@ def mv_panel(f):
     pd_ = [r for r in pot if r["score"] < 0]
     h1 = f'<tr><th>Asset</th><th class="n">Price</th><th class="n">{esc(label)}</th><th class="n">Volume</th></tr>'
     h2 = '<tr><th>Asset</th><th>Setup</th><th class="n">Possible move</th></tr>'
+    evs = mv_events(f)
+    rules = ((ES.get("frames") or {}).get(f) or {}).get("rules")
+    if rules:
+        eu, ed = [x for x in evs if x[2] > 0], [x for x in evs if x[2] < 0]
+        evbox = (f'<p class="mut">Big move: {EV_THR[f]}% or more in one {esc(label)} bar.</p><h4 class="up">Potential gainers</h4>{mv_table(eu, mv_ev_row, h2)}'
+                 f'<h4 class="down">Potential losers</h4>{mv_table(ed, mv_ev_row, h2)}')
+    else:
+        evbox = (f'<p class="mut">No rule from the big-move study has held up on recent data for this time frame yet, so nothing is listed here. '
+                 f'A big move here means {EV_THR[f]}% or more in one {esc(label)} bar. The unvalidated watch-list is below.</p>')
     stamp = MV["intra"] if f in MV_INTRA else MV["daily"]
     note = (" Stocks outside their market hours show their last session; crypto and futures trade around the clock." if f in MV_INTRA else "")
     return f"""<p class="mut">Built from {esc(bars)}. Updated {esc(stamp)}.{note}</p>
 <div class="mvg">
 <div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume.</p>
 <h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
-<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Where past patterns lean. Not a forecast.</p>
-<h4 class="up">Potential gainers</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Potential losers</h4>{mv_table(pd_, mv_pot_row, h2)}</div>
+<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{evbox}
+<details><summary>Pattern watch-list (not validated)</summary>{cal_flag(f)}
+<h4 class="up">Leaning up</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Leaning down</h4>{mv_table(pd_, mv_pot_row, h2)}</details></div>
 </div>"""
 
 
