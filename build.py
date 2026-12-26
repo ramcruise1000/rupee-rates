@@ -678,6 +678,9 @@ function apply(d){
  var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
  if(bar&&t&&d.ts&&(d.ts.crypto||d.ts.global||d.ts.idx)){var pp=[];if(d.ts.crypto)pp.push('Crypto '+ago(d.ts.crypto));if(d.ts.global)pp.push('Global markets '+ago(d.ts.global)+(d.gfail&&d.gfail.length?' ('+d.gfail.length+' failing)':''));if(d.ts.idx)pp.push('Indian indices '+ago(d.ts.idx));t.textContent=pp.join(' \u00b7 ');bar.hidden=false;}
  else if(bar&&t&&d.label){t.textContent='updated '+d.label;bar.hidden=false;}
+ var nw=new Date(),wd=nw.getUTCDay(),hh=nw.getUTCHours(),gc=(wd===6||(wd===0&&hh<22)||(wd===5&&hh>=22)),cn=document.getElementById('mk-closed');
+ if(bar&&!cn){cn=document.createElement('div');cn.id='mk-closed';cn.style.marginTop='4px';bar.appendChild(cn);}
+ if(cn)cn.textContent=gc?'Weekend: the regular futures, gold, oil and stock-index markets are closed. Where a 24/7 perpetual-contract price exists (S&P 500, Nasdaq, Nikkei, gold, silver, oil) we show it, so it can differ a little from the exchange futures price; other markets hold their last price. Crypto trades all weekend.':'';
 }
 function tick(){
  if(document.hidden)return;
@@ -2683,6 +2686,51 @@ def fetch_cnbc_all():
     return _CNBC
 
 
+PERP_MAP = {"sp500-futures": "SP500", "nasdaq-futures": "XYZ100", "gold": "GOLD", "silver": "SILVER",
+            "wti-crude": "CL", "brent-crude": "BRENTOIL", "nikkei-225": "JP225"}
+_PERP = {}
+
+
+def fetch_perps():
+    """Mid prices of 24/7 perpetual contracts (index, gold, oil) from Hyperliquid's public, key-free info API.
+    Returns {"SP500": 7396.0, ...}; cached for the run. Raises on network failure."""
+    if _PERP:
+        return _PERP
+    if FIX:
+        d = fixture("perps.json")
+    else:
+        req = urllib.request.Request("https://api.hyperliquid.xyz/info", method="POST",
+                                     data=json.dumps({"type": "allMids", "dex": "xyz"}).encode(),
+                                     headers={**YUA, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode("utf-8"))
+    for k, v in (d or {}).items():
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        if f > 0:
+            _PERP[str(k).split(":")[-1].upper()] = f
+    return _PERP
+
+
+def perp_quote(slug):
+    """(last, prev, epoch) from the 24/7 perpetual price; prev is the last regular-session close we hold. None if unavailable."""
+    coin = PERP_MAP.get(slug)
+    if not coin:
+        return None
+    try:
+        last = fetch_perps().get(coin)
+    except Exception as e:
+        print(f"[live {slug}] perpetual feed failed: {e}", file=sys.stderr)
+        return None
+    if not last:
+        return None
+    dd = cache_get(f"yahoo_{slug}") or []
+    prev = dd[-1][1] if dd else None
+    return last, prev, int(datetime.now(timezone.utc).timestamp())
+
+
 def get_quote(sym, slug, cnbc=None):
     """(last, prev) from the first source that works; QX[slug] records the series, time and source used."""
     try:
@@ -2844,24 +2892,35 @@ def run_live_globals(out, now, done):
     now_ist = (now + IST).strftime("%Y-%m-%d %H:%M")
     open_now = globals_open(now) or force
     got = 0
-    failed, yahoo_ok = [], 0
+    failed, yahoo_ok, perp_ok = [], 0, 0
     crypto_ok = "crypto" in done
     for a in global_assets():
         slug = a["slug"]
-        if not (open_now or a["kind"] == "crypto"):
+        closed = not (open_now or a["kind"] == "crypto")
+        if closed and slug not in PERP_MAP:
             continue
-        last = prev = x = None
-        try:
-            last, prev = get_quote(a["symbol"], slug, a.get("cnbc"))
-            x = QX[slug]
-        except Exception as e:
-            print(f"[live {slug}] failed:", e, file=sys.stderr)
+        last = prev = x = px = None
+        if closed:
+            px = perp_quote(slug)
+            if not px:
+                continue
+        else:
+            try:
+                last, prev = get_quote(a["symbol"], slug, a.get("cnbc"))
+                x = QX[slug]
+            except Exception as e:
+                print(f"[live {slug}] failed:", e, file=sys.stderr)
+                px = perp_quote(slug)   # backup: the 24/7 perpetual price
         coin = out["crypto"].get(a.get("coin_id")) if (crypto_ok and a.get("coin_id")) else None
         if coin and coin.get("usd"):
             # Bitcoin and Ethereum use the CoinPaprika price already fetched, so they stay live even if Yahoo is blocked
             last = coin["usd"]
             prev = last / (1 + coin["ch24"] / 100) if coin.get("ch24") not in (None, -100) else prev
             rt, off, src = int(now.timestamp()), 0, "crypto feed"
+        elif px and not x:
+            last, prev, rt = px
+            off, src = 0, "24/7 perpetual contract (Hyperliquid)"
+            perp_ok += 1
         elif x:
             rt, off = x["rt"], x["off"]
             src = x.get("src", "Yahoo Finance")
@@ -2892,7 +2951,7 @@ def run_live_globals(out, now, done):
         got += 1
     if got:
         done.append("global")
-        if yahoo_ok:   # only a real Yahoo or CNBC quote counts as a fresh global feed
+        if yahoo_ok or perp_ok:   # only a real Yahoo, CNBC or perpetual quote counts as a fresh global feed
             out["ts"]["global"] = int(now.timestamp())
     out["gfail"] = failed
     if failed:
