@@ -1,0 +1,160 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Natural Gas today: live price, chart and trend strength</title><meta name="description" content="Natural Gas price 3.44 (-2.79%). Live chart, 1-year chart and our trend strength score on hourly, daily, weekly and monthly views.">
+<link rel="canonical" href="https://ramcruise1000.github.io/rupee-rates/natural-gas-today/">
+<meta property="og:title" content="Natural Gas today: live price, chart and trend strength"><meta property="og:description" content="Natural Gas price 3.44 (-2.79%). Live chart, 1-year chart and our trend strength score on hourly, daily, weekly and monthly views.">
+<style>
+:root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
+header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
+nav{display:flex;flex-wrap:wrap;gap:2px 14px}nav a{font-size:.95rem}
+h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;margin:1.6em 0 .4em}
+.mvg{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}@media(max-width:780px){.mvg{grid-template-columns:1fr}}
+.mvc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}.mvc h3{margin:.1em 0}.mvc h4{margin:.8em 0 .2em}
+.mvc table{font-size:.84rem}.mvc td,.mvc th{padding:5px 6px}.bdg{font-size:.62rem;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mut);margin-left:6px;vertical-align:middle}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px;border-bottom:1px solid var(--line)}.tabs button{font:inherit;font-size:.88rem;padding:6px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mut);cursor:pointer}.tabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
+.more{font:inherit;font-size:.85rem;background:none;border:0;color:var(--acc);cursor:pointer;padding:6px 0}.warnline{font-size:.82rem;color:#b45309;margin:.2em 0}.st{margin-top:4px;font-size:.8rem}.st summary{cursor:pointer;color:var(--acc)}.sbox{padding:6px 0}.sbox p{margin:.3em 0;line-height:1.4}.sbox svg{display:block;background:var(--acc2);border-radius:6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:.85rem;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.grid a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;background:var(--card)}
+.cta{background:var(--acc2);border:1px solid var(--acc);border-radius:12px;padding:14px;margin:14px 0}
+.cta a.btn{display:inline-block;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:6px 8px 0 0}
+.note{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
+input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:11em}
+svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 auto;padding:6px 16px 0;font-size:.85rem;color:var(--mut)}.livebar b{color:#0b8a4a}.lc[hidden]{display:none}.mtabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mtab{font:inherit;font-weight:600;padding:8px 16px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}
+.mtab[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}.mgh{grid-column:1/-1;margin:.9em 0 0;font-size:1rem;color:var(--mut)}
+.mc{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--card)}
+.mc.off{opacity:.55}.mc .mn{font-weight:600;font-size:.92rem;line-height:1.25;min-height:2.3em}.mc .ms{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mc .mv{font-size:2rem;font-weight:800;line-height:1.1}.mc .ml{font-size:.85rem;font-weight:600}
+.gx{margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gxh{font-weight:700;font-size:1.05rem}.gxs{font-size:1.5rem;font-weight:800;margin-left:8px}
+.gcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}@media(max-width:560px){.gcols{grid-template-columns:1fr}}
+.gcol{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gcol h3{margin:.2em 0 .4em;font-size:1.05rem}.gcol h4{margin:1em 0 .3em;font-size:.92rem}
+.gg1 h3{color:#0b8a4a}.gf1 h3{color:#c0392b}.gcol ul{list-style:none;margin:0;padding:0;max-height:24em;overflow-y:auto}.gcol li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.gcol li a{text-decoration:none;color:var(--fg)}.gcol .gn{font-weight:600}.gcol .gg{font-size:.78rem;color:var(--mut);margin-left:4px}.gcol li b{min-width:2ch;text-align:right}.gcol p{margin:.3em 0}
+.mbar{position:relative;height:8px;border-radius:99px;margin:8px 0 6px;background:linear-gradient(90deg,hsl(0,65%,45%),hsl(60,65%,45%),hsl(120,65%,45%))}
+.mbar .mk{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:2px solid #222;transition:left .6s}
+.stale{color:#c0392b;font-weight:600}.sp{display:block;width:100%;height:34px}.mf[hidden]{display:none}h1.hm{font-size:1.35rem}
+.mbw{overflow-x:auto}.mb td,.mb th{padding:6px 5px;font-size:.88rem}.mb td.zc{text-align:center;font-weight:700;min-width:38px}.mb th.n{text-align:center}.mb td.rd{white-space:nowrap}h1.hm{font-size:1.25rem;margin:.4em 0 0}@media(max-width:560px){.rd{display:none}}.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:.8rem}footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line);margin-top:30px}
+</style><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the Natural Gas price today?", "acceptedAnswer": {"@type": "Answer", "text": "The latest Natural Gas price recorded for 2026-12-24 is 3.44 (USD per MMBtu), -2.79% from the previous day. The page refreshes about every 15 minutes while the market is open."}}, {"@type": "Question", "name": "What is the Natural Gas trend strength?", "acceptedAnswer": {"@type": "Answer", "text": "A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index."}}, {"@type": "Question", "name": "Is this live Natural Gas data?", "acceptedAnswer": {"@type": "Answer", "text": "It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices."}}]}</script></head><body>
+<header><a class="brand" href="/rupee-rates/">Global Market Mood Index</a><nav><a href="/rupee-rates/markets/">Markets</a><a href="/rupee-rates/india-market-mood/">Mood</a><a href="/rupee-rates/global-markets/">Global</a><a href="/rupee-rates/crypto/">Crypto</a><a href="/rupee-rates/#rates">Rates</a><a href="/rupee-rates/about/">About</a><a href="/rupee-rates/privacy/">Privacy</a></nav></header>
+<div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> <span id="live-t"></span>. Prices refresh automatically about every 15 minutes while each market is open; Indian indices only in Indian market hours; exchange rates daily.</div>
+<main><h1>Natural Gas today: price, live chart and trend strength</h1>
+<div class="card"><div class="mut">Commodities &middot; USD per MMBtu. Delayed. <span data-asof="g|natural-gas">Daily close 2026-12-24</span></div>
+<div class="big"><span data-l="g|natural-gas|last" data-f="num">3.44</span></div>
+<p><span class="down" data-l="g|natural-gas|pct" data-f="pct">-2.79%</span> (<span data-l="g|natural-gas|chg" data-f="chg">-0.10</span>) vs previous day</p>
+<div class="mut">52-week range: 2.52 to 7.46</div></div>
+<div class="card lc" hidden><strong>Latest session (live)</strong><svg class="chart" data-lchart="s|natural-gas" data-dp="2" viewBox="0 0 760 220" role="img" aria-label="Latest session (live)"><polyline class="lp" fill="none" stroke="currentColor" stroke-width="2" points="" style="color:var(--acc)"/><text class="lh" x="28" y="14" font-size="12" fill="currentColor"></text><text class="ll" x="28" y="214" font-size="12" fill="currentColor"></text><text class="lt" x="732" y="214" font-size="12" text-anchor="end" fill="currentColor"></text></svg><div class="mut">Updates about every 15 minutes while the feed is open; delayed data.</div></div>
+<h2>Natural Gas Trend Strength (our own estimate)</h2>
+<div class="card"><svg class="gauge" data-gauge="q|natural-gas|daily" viewBox="0 0 700 90" role="img" aria-label="Trend Strength 44 out of 100"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#c0392b"/><stop offset=".5" stop-color="#e5b53b"/><stop offset="1" stop-color="#0b8a4a"/></linearGradient></defs><rect x="20" y="30" width="660" height="18" rx="9" fill="url(#g)"/><polygon class="gp" points="304.7,22 322.7,22 313.7,36" fill="currentColor"/><text class="gt" x="313.7" y="16" font-size="15" font-weight="700" text-anchor="middle" fill="currentColor">44</text><text x="20" y="72" font-size="12" fill="currentColor">Very weak</text><text x="680" y="72" font-size="12" text-anchor="end" fill="currentColor">Very strong</text></svg>
+<p class="big"><span data-l="q|natural-gas|daily|score" data-f="n0">44</span> / 100 &middot; <span data-l="q|natural-gas|daily|label" data-f="txt">Neutral</span></p>
+<div class="mut">Daily view as of 2026-12-24. Low readings mean weak trend, high readings strong trend.</div></div>
+<h3>All time frames</h3><table><thead><tr><th>Time frame</th><th class="n">Score</th><th>Reading</th></tr></thead><tbody><tr><td>15-Minute</td><td class="n"><span data-l="q|natural-gas|15min|score" data-f="n0">43</span></td><td><span data-l="q|natural-gas|15min|label" data-f="txt">Neutral</span></td></tr><tr><td>Hourly</td><td class="n"><span data-l="q|natural-gas|hourly|score" data-f="n0">40</span></td><td><span data-l="q|natural-gas|hourly|label" data-f="txt">Neutral</span></td></tr><tr><td>Daily</td><td class="n"><span data-l="q|natural-gas|daily|score" data-f="n0">44</span></td><td><span data-l="q|natural-gas|daily|label" data-f="txt">Neutral</span></td></tr><tr><td>Weekly</td><td class="n"><span data-l="q|natural-gas|weekly|score" data-f="n0">38</span></td><td><span data-l="q|natural-gas|weekly|label" data-f="txt">Weak</span></td></tr><tr><td>Monthly</td><td class="n"><span data-l="q|natural-gas|monthly|score" data-f="n0">54</span></td><td><span data-l="q|natural-gas|monthly|label" data-f="txt">Neutral</span></td></tr></tbody></table>
+<h3>What goes into the daily score</h3>
+<table><thead><tr><th>Component</th><th class="n">Score (0-100)</th></tr></thead><tbody><tr><td>Momentum (price vs 50-day average, volatility-adjusted)</td><td class="n">53</td></tr><tr><td>Price strength (position in 52-week range)</td><td class="n">19</td></tr><tr><td>Short-term return (last 5 days, volatility-adjusted)</td><td class="n">41</td></tr><tr><td>Calm vs turbulent (recent vs normal volatility, inverted)</td><td class="n">65</td></tr></tbody></table>
+<p>The score is the equal-weighted average of these components. Zones: below 20, 20-40, 40-60, 60-80, above 80. Moves are measured relative to the asset's own volatility so the same method works across markets. It is not an official index.</p>
+<h2>Natural Gas 1-year chart</h2><div class="card"><svg class="chart" viewBox="0 0 760 220" role="img" aria-label="Natural Gas last year"><polyline fill="none" stroke="currentColor" stroke-width="2" points="28.0,120.1 30.8,143.9 33.7,153.4 36.5,155.6 39.3,158.8 42.1,164.5 45.0,158.7 47.8,162.6 50.6,170.5 53.4,162.6 56.3,162.2 59.1,172.2 61.9,171.9 64.8,172.7 67.6,146.0 70.4,113.9 73.2,108.2 76.1,100.6 78.9,49.9 81.7,44.8 84.5,28.0 87.4,145.7 90.2,131.2 93.0,168.3 95.9,165.8 98.7,160.7 101.5,159.2 104.3,162.1 107.2,171.6 110.0,172.3 112.8,170.9 115.6,168.9 118.5,168.1 121.3,175.1 124.1,175.8 127.0,176.3 129.8,174.6 132.6,176.7 135.4,179.0 138.3,177.2 141.1,181.9 143.9,180.8 146.7,177.5 149.6,174.4 152.4,178.9 155.2,176.1 158.1,170.0 160.9,172.2 163.7,175.5 166.5,169.2 169.4,168.4 172.2,171.8 175.0,175.4 177.8,175.1 180.7,174.0 183.5,170.6 186.3,173.0 189.2,179.8 192.0,178.0 194.8,177.7 197.6,176.2 200.5,173.0 203.3,179.9 206.1,180.0 208.9,182.2 211.8,182.8 214.6,182.4 217.4,180.5 220.3,185.3 223.1,187.1 225.9,187.8 228.7,188.5 231.6,189.5 234.4,189.1 237.2,187.9 240.0,187.0 242.9,186.5 245.7,186.2 248.5,185.4 251.4,189.0 254.2,192.0 257.0,191.1 259.8,190.8 262.7,187.9 265.5,183.9 268.3,183.5 271.1,180.6 274.0,183.2 276.8,185.1 279.6,183.8 282.5,184.2 285.3,179.1 288.1,181.4 290.9,180.7 293.8,179.7 296.6,177.5 299.4,175.4 302.2,172.4 305.1,176.0 307.9,175.6 310.7,179.2 313.6,179.7 316.4,174.8 319.2,166.7 322.0,166.5 324.9,170.2 327.7,170.6 330.5,169.0 333.3,165.0 336.2,168.5 339.0,171.3 341.8,171.5 344.7,170.0 347.5,173.3 350.3,172.2 353.1,171.3 356.0,168.2 358.8,171.3 361.6,168.4 364.4,167.8 367.3,171.3 370.1,168.8 372.9,164.8 375.8,168.5 378.6,170.1 381.4,167.0 384.2,168.8 387.1,169.6 389.9,168.0 392.7,167.4 395.6,169.1 398.4,175.8 401.2,178.1 404.0,179.6 406.9,179.3 409.7,178.7 412.5,180.9 415.3,179.1 418.2,180.8 421.0,180.6 423.8,178.6 426.7,178.9 429.5,180.4 432.3,183.9 435.1,187.4 438.0,185.3 440.8,184.2 443.6,184.6 446.4,183.4 449.3,186.7 452.1,186.5 454.9,188.1 457.8,187.4 460.6,183.0 463.4,183.9 466.2,182.7 469.1,185.2 471.9,185.0 474.7,186.5 477.5,183.6 480.4,182.3 483.2,185.0 486.0,183.7 488.9,183.4 491.7,183.8 494.5,181.4 497.3,179.2 500.2,179.9 503.0,178.3 505.8,179.3 508.6,177.6 511.5,179.0 514.3,177.0 517.1,178.9 520.0,182.1 522.8,181.7 525.6,181.8 528.4,179.6 531.3,178.8 534.1,179.8 536.9,179.4 539.7,179.1 542.6,181.6 545.4,177.3 548.2,175.4 551.1,166.3 553.9,169.6 556.7,176.2 559.5,175.8 562.4,175.3 565.2,177.3 568.0,175.0 570.8,174.0 573.7,172.4 576.5,169.4 579.3,170.6 582.2,168.8 585.0,170.6 587.8,166.8 590.6,169.6 593.5,168.3 596.3,172.3 599.1,174.2 601.9,177.4 604.8,183.1 607.6,182.9 610.4,188.1 613.3,189.4 616.1,186.2 618.9,182.2 621.7,177.7 624.6,179.5 627.4,180.9 630.2,179.6 633.0,177.5 635.9,177.9 638.7,176.2 641.5,168.9 644.4,166.3 647.2,169.0 650.0,164.9 652.8,168.5 655.7,172.1 658.5,169.2 661.3,163.8 664.1,167.3 667.0,162.5 669.8,170.0 672.6,165.4 675.5,167.2 678.3,159.8 681.1,163.4 683.9,160.0 686.8,157.8 689.6,154.3 692.4,156.8 695.2,160.3 698.1,156.0 700.9,154.6 703.7,143.8 706.6,143.9 709.4,145.0 712.2,147.9 715.0,146.4 717.9,156.0 720.7,157.2 723.5,159.6 726.3,156.9 729.2,158.1 732.0,161.4" style="color:var(--acc)"/><text x="28" y="14" font-size="12" fill="currentColor">High 7.46</text><text x="28" y="214" font-size="12" fill="currentColor">Low 2.52</text><text x="732" y="214" font-size="12" text-anchor="end" fill="currentColor">2025-12-29 to 2026-12-24</text></svg></div>
+<h2>Trend</h2><ul><li>The latest price is above its 50-day average of 3.29.</li><li>It is above its 200-day average of 3.03.</li><li>One-month change: +3.64%. One-year change: -21.12%.</li></ul>
+<p class="note">Futures, commodity and crypto prices are delayed and come from an unofficial free data feed; they can be wrong, late or missing. Futures are the front-month contract, so charts can jump when the contract rolls. Futures and crypto are leveraged or highly volatile and can cause large losses. Our scores are our own estimate, not advice.</p><h2>FAQ</h2><h3>What is the Natural Gas price today?</h3><p>The latest Natural Gas price recorded for 2026-12-24 is 3.44 (USD per MMBtu), -2.79% from the previous day. The page refreshes about every 15 minutes while the market is open.</p><h3>What is the Natural Gas trend strength?</h3><p>A 0 to 100 score computed by this site from price momentum, position in its range, short-term return and volatility. It is our own estimate and not an official index.</p><h3>Is this live Natural Gas data?</h3><p>It is delayed and comes from a free public feed. Check your broker or the exchange for real-time prices.</p>
+<p><a href="/rupee-rates/global-markets/">All global markets</a></p></main>
+<footer><p>Some links on this site are affiliate links. If you use them we may earn a commission at no extra cost to you. Exchange rates shown are mid-market reference rates, not an offer; the rate and fees a provider gives you will differ.</p><p>This site is not a SEBI-registered investment adviser or research analyst. Nothing here is a recommendation to buy or sell. Index levels are end-of-day or delayed and may contain errors; verify on the exchange before acting. Crypto is unregulated in India and carries high risk, including tax and TDS obligations.</p>
+<p>&copy; 2026 Global Market Mood Index. Data refreshed 26 Dec 2026.</p></footer><script>
+(function(){
+var els=document.querySelectorAll('[data-l],[data-gauge],[data-lchart],[data-bar],[data-zc],[data-asof],[data-ago]');
+if(!els.length)return;
+var SRC="/rupee-rates/live.json";
+function grp(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});}
+function usd(v){return v>=1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v.toFixed(6).replace(/0+$/,'').replace(/\.$/,'');}
+function inr(v){return v>=1?grp(v,2):v.toFixed(4);}
+function zb(v){return 'hsla('+Math.round(Math.max(0,Math.min(100,v))*1.2)+',65%,45%,.28)';}
+function fmt(f,v){
+ var m=/^(num|chg)(\d?)$/.exec(f);
+ if(m){var dp=m[2]===''?2:+m[2],o={minimumFractionDigits:dp,maximumFractionDigits:dp};
+  return m[1]==='num'?v.toLocaleString('en-US',o):(v>=0?'+':'-')+Math.abs(v).toLocaleString('en-US',o);}
+ if(f==='usd')return '$'+usd(v);
+ if(f==='inr')return '\u20B9'+inr(v);
+ if(f==='idx')return grp(v,2);
+ if(f==='pct')return (v>=0?'+':'')+v.toFixed(2)+'%';
+ if(f==='n0')return String(Math.round(v));
+ return String(v);
+}
+function get(d,k){
+ var p=k.split('|'),r;
+ if(p[0]==='c'){r=d.crypto&&d.crypto[p[1]];if(!r)return null;
+  if(p[2]==='inr')return d.usd_inr?r.usd*d.usd_inr:null;return r[p[2]];}
+ if(p[0]==='i'){r=d.idx&&d.idx[p[1]];return r?r[p[2]]:null;}
+ if(p[0]==='m'){r=d.mood&&d.mood[p[1]];return r?r[p[2]]:null;}
+ if(p[0]==='g'){r=d.gl&&d.gl[p[1]];return r?r[p[2]]:null;}
+ if(p[0]==='q'){r=d.gm&&d.gm[p[1]]&&d.gm[p[1]][p[2]];return r?r[p[3]]:null;}
+ if(p[0]==='s'){return d.series?d.series[p[1]]:null;}
+ return null;
+}
+function gauge(svg,score){
+ var x=20+Math.max(0,Math.min(100,score))/100*660;
+ var pg=svg.querySelector('.gp'),tx=svg.querySelector('.gt');
+ if(pg)pg.setAttribute('points',(x-9).toFixed(1)+',22 '+(x+9).toFixed(1)+',22 '+x.toFixed(1)+',36');
+ if(tx){tx.setAttribute('x',x.toFixed(1));tx.textContent=String(Math.round(score));}
+ var a=svg.getAttribute('aria-label')||'';
+ svg.setAttribute('aria-label',a.replace(/\d+ out of 100/,Math.round(score)+' out of 100'));
+}
+var DP=2;
+function ago(s){var m=Math.round((Date.now()/1000-s)/60);if(m<1)return 'just now';if(m<60)return m+' min ago';var h=Math.round(m/60);return h<48?h+' h ago':Math.round(h/24)+' days ago';}
+function nm(v){return v.toLocaleString('en-US',{minimumFractionDigits:DP,maximumFractionDigits:DP});}
+function tm(t){return new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});}
+function draw(svg,s){
+ var v=s&&s.v;if(!v||v.length<2)return;
+ DP=+(svg.getAttribute('data-dp')||2);
+ var W=760,H=220,P=28,lo=Math.min.apply(null,v),hi=Math.max.apply(null,v),sp=(hi-lo)||1,pts=[];
+ for(var i=0;i<v.length;i++){pts.push((P+i*(W-2*P)/(v.length-1)).toFixed(1)+','+(H-P-(v[i]-lo)/sp*(H-2*P)).toFixed(1));}
+ var q=function(c){return svg.querySelector(c);};
+ q('.lp').setAttribute('points',pts.join(' '));q('.lh').textContent='High '+nm(hi);q('.ll').textContent='Low '+nm(lo);
+ q('.lt').textContent=tm(s.t0)+' to '+tm(s.t1)+' IST';
+ var c=svg.closest('.lc');if(c)c.hidden=false;
+}
+function apply(d){
+ els.forEach(function(el){
+  var lc=el.getAttribute('data-lchart');
+  if(lc){draw(el,get(d,lc));return;}
+  var ak=el.getAttribute('data-asof');
+  if(ak){var at=get(d,ak+'|t');if(at){var sr=get(d,ak+'|src');el.textContent='Price time '+tm(at)+' IST ('+ago(at)+')'+(sr?' \u00b7 source: '+sr:'');}return;}
+  var gk=el.getAttribute('data-ago');
+  if(gk){var gt=d.ts&&d.ts[gk];if(gt){el.textContent=ago(gt)+' ('+tm(gt)+' IST)';var mx=+el.getAttribute('data-max')||0;el.classList.toggle('stale',!!mx&&(Date.now()/1000-gt)/60>mx);}return;}
+  var bk=el.getAttribute('data-bar');
+  if(bk){var bv=get(d,bk+'|score');if(bv!=null&&bv===bv)el.style.left=Math.max(0,Math.min(100,bv))+'%';return;}
+  var zk=el.getAttribute('data-zc');
+  if(zk){var zv=get(d,zk+'|score');if(zv!=null&&zv===zv)el.style.background=zb(zv);return;}
+  var g=el.getAttribute('data-gauge');
+  if(g){var s=get(d,g+'|score');if(s!=null)gauge(el,s);return;}
+  var v=get(d,el.getAttribute('data-l'));
+  if(v==null||v!==v)return;
+  var f=el.getAttribute('data-f');
+  el.textContent=fmt(f,v);
+  if(el.classList.contains('zc'))el.style.background=zb(v);
+  if(f==='pct'){el.classList.toggle('up',v>=0);el.classList.toggle('down',v<0);}
+ });
+ var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
+ if(bar&&t&&d.ts&&(d.ts.crypto||d.ts.global||d.ts.idx)){var pp=[];if(d.ts.crypto)pp.push('Crypto '+ago(d.ts.crypto));if(d.ts.global)pp.push('Global markets '+ago(d.ts.global)+(d.gfail&&d.gfail.length?' ('+d.gfail.length+' failing)':''));if(d.ts.idx)pp.push('Indian indices '+ago(d.ts.idx));t.textContent=pp.join(' \u00b7 ');bar.hidden=false;}
+ else if(bar&&t&&d.label){t.textContent='updated '+d.label;bar.hidden=false;}
+ var nw=new Date(),wd=nw.getUTCDay(),hh=nw.getUTCHours(),gc=(wd===6||(wd===0&&hh<22)||(wd===5&&hh>=22)),cn=document.getElementById('mk-closed');
+ if(bar&&!cn){cn=document.createElement('div');cn.id='mk-closed';cn.style.marginTop='4px';bar.appendChild(cn);}
+ if(cn)cn.textContent=gc?'Weekend: the regular futures, gold, oil and stock-index markets are closed. Where a 24/7 perpetual-contract price exists (S&P 500, Nasdaq, Nikkei, gold, silver, oil) we show it, so it can differ a little from the exchange futures price; other markets hold their last price. Crypto trades all weekend.':'';
+}
+function tick(){
+ if(document.hidden)return;
+ fetch(SRC+'?v='+Math.floor(Date.now()/60000),{cache:'no-store'})
+  .then(function(r){return r.ok?r.json():null;})
+  .then(function(d){if(d)apply(d);})
+  .catch(function(){});
+}
+tick();setInterval(tick,60000);
+document.addEventListener('visibilitychange',tick);
+})();
+</script></body></html>
