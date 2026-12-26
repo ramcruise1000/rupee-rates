@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-RemitRate India - self-updating static site generator (v2).
+Market mood site - self-updating static site generator (v2).
 
 Modules (each can be switched off in config.json > modules):
   currency        INR exchange rates         open.er-api.com (+ Frankfurter backfill)
@@ -2510,8 +2510,8 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
     body = f"""<h1 class="hm">Market mood across all markets</h1>
 {hero}{movers_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
-    return page(f"{SITE}: INR exchange rates, Indian market levels, crypto and market mood",
-                "Daily updated INR exchange rates, Nifty and Sensex levels, crypto prices in rupees and market mood scores.",
+    tag = CONFIG.get("tagline") or "Market mood for India, crypto, global markets, commodities and currencies"
+    return page(f"{SITE}: {tag}", tag + ".",
                 "", body, today)
 
 
