@@ -45,7 +45,7 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 <main><h1>LEO Token (LEO) price in INR today</h1>
 <div class="card"><div class="mut">Rank #12</div>
 <div class="big"><span data-l="c|leo-leo-token|inr" data-f="inr">&#8377;827.12</span></div>
-<p><span data-l="c|leo-leo-token|usd" data-f="usd">$8.90</span> &middot; 24h <span class="up" data-l="c|leo-leo-token|ch24" data-f="pct">+0.01%</span> &middot; 7d <span class="down" data-l="c|leo-leo-token|ch7d" data-f="pct">-1.13%</span></p>
+<p><span data-l="c|leo-leo-token|usd" data-f="usd">$8.90</span> &middot; 24h <span class="up" data-l="c|leo-leo-token|ch24" data-f="pct">+0.02%</span> &middot; 7d <span class="down" data-l="c|leo-leo-token|ch7d" data-f="pct">-1.12%</span></p>
 <div class="mut">Updated 26 Dec 2026</div></div><p>Overall crypto sentiment: 15/100 (Extreme Fear). <a href="/rupee-rates/crypto-fear-greed-index/">See the index</a>.</p>
 <p class="note">This site is not a SEBI-registered investment adviser or research analyst. Nothing here is a recommendation to buy or sell. Index levels are end-of-day or delayed and may contain errors; verify on the exchange before acting. Crypto is unregulated in India and carries high risk, including tax and TDS obligations.</p><h2>FAQ</h2><h3>What is the LEO Token price in India today?</h3><p>LEO Token (LEO) is about 827.12 INR ($8.90) as of 26 Dec 2026.</p><h3>Is LEO Token legal in India?</h3><p>Crypto is not banned in India but is unregulated as a currency. Gains are taxed and transfers can attract TDS. Check current rules with a tax professional.</p>
 <p><a href="/rupee-rates/crypto/">All crypto prices</a></p></main>
@@ -127,6 +127,9 @@ function apply(d){
  var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
  if(bar&&t&&d.ts&&(d.ts.crypto||d.ts.global||d.ts.idx)){var pp=[];if(d.ts.crypto)pp.push('Crypto '+ago(d.ts.crypto));if(d.ts.global)pp.push('Global markets '+ago(d.ts.global)+(d.gfail&&d.gfail.length?' ('+d.gfail.length+' failing)':''));if(d.ts.idx)pp.push('Indian indices '+ago(d.ts.idx));t.textContent=pp.join(' \u00b7 ');bar.hidden=false;}
  else if(bar&&t&&d.label){t.textContent='updated '+d.label;bar.hidden=false;}
+ var nw=new Date(),wd=nw.getUTCDay(),hh=nw.getUTCHours(),gc=(wd===6||(wd===0&&hh<22)||(wd===5&&hh>=22)),cn=document.getElementById('mk-closed');
+ if(bar&&!cn){cn=document.createElement('div');cn.id='mk-closed';cn.style.marginTop='4px';bar.appendChild(cn);}
+ if(cn)cn.textContent=gc?'Weekend: the regular futures, gold, oil and stock-index markets are closed. Where a 24/7 perpetual-contract price exists (S&P 500, Nasdaq, Nikkei, gold, silver, oil) we show it, so it can differ a little from the exchange futures price; other markets hold their last price. Crypto trades all weekend.':'';
 }
 function tick(){
  if(document.hidden)return;

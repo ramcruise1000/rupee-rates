@@ -125,6 +125,9 @@ function apply(d){
  var bar=document.getElementById('live-bar'),t=document.getElementById('live-t');
  if(bar&&t&&d.ts&&(d.ts.crypto||d.ts.global||d.ts.idx)){var pp=[];if(d.ts.crypto)pp.push('Crypto '+ago(d.ts.crypto));if(d.ts.global)pp.push('Global markets '+ago(d.ts.global)+(d.gfail&&d.gfail.length?' ('+d.gfail.length+' failing)':''));if(d.ts.idx)pp.push('Indian indices '+ago(d.ts.idx));t.textContent=pp.join(' \u00b7 ');bar.hidden=false;}
  else if(bar&&t&&d.label){t.textContent='updated '+d.label;bar.hidden=false;}
+ var nw=new Date(),wd=nw.getUTCDay(),hh=nw.getUTCHours(),gc=(wd===6||(wd===0&&hh<22)||(wd===5&&hh>=22)),cn=document.getElementById('mk-closed');
+ if(bar&&!cn){cn=document.createElement('div');cn.id='mk-closed';cn.style.marginTop='4px';bar.appendChild(cn);}
+ if(cn)cn.textContent=gc?'Weekend: the regular futures, gold, oil and stock-index markets are closed. Where a 24/7 perpetual-contract price exists (S&P 500, Nasdaq, Nikkei, gold, silver, oil) we show it, so it can differ a little from the exchange futures price; other markets hold their last price. Crypto trades all weekend.':'';
 }
 function tick(){
  if(document.hidden)return;
