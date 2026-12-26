@@ -1527,6 +1527,16 @@ def run_backtest():
         run_eventstudy(assets, hist, cost, cfg, md)
     except Exception as e:
         print("[eventstudy] failed:", e, file=sys.stderr)
+    try:
+        pre = run_precursors(assets, hist, cfg, md)
+        p = os.path.join(DATA, "eventstudy.json")
+        d = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {"frames": {}, "groups": sorted({g for _, g in assets})}
+        d["pre"] = pre
+        d["date"] = (datetime.now(timezone.utc) + IST).strftime("%d %b %Y")
+        os.makedirs(DATA, exist_ok=True)
+        json.dump(d, open(p, "w", encoding="utf-8"), separators=(",", ":"))
+    except Exception as e:
+        print("[precursors] failed:", e, file=sys.stderr)
     sp = os.environ.get("GITHUB_STEP_SUMMARY")
     if sp:
         with open(sp, "a", encoding="utf-8") as fh:
@@ -1666,6 +1676,144 @@ def run_eventstudy(assets, hist, cost, cfg, md):
         os.makedirs(DATA, exist_ok=True)
         json.dump(out, open(os.path.join(DATA, "eventstudy.json"), "w", encoding="utf-8"), separators=(",", ":"))
         print("saved data/eventstudy.json")
+
+
+# ================================================================ precursor study: what the bars before a big move had in common
+PC_CONDS = ["squeeze", "narrow", "vol_build", "near_high", "near_low", "trend_up", "trend_down", "rsi_hi", "rsi_lo", "recent_big", "quiet"]
+PC_TXT = {"squeeze": "range squeeze (recent swings under 70% of the 30-bar average)", "narrow": "narrowest bar of the last 7",
+          "vol_build": "volume building (last 3 bars 1.5x the prior 20)", "near_high": "pressing the 20-bar high", "near_low": "pressing the 20-bar low",
+          "trend_up": "strong uptrend", "trend_down": "strong downtrend", "rsi_hi": "RSI 70 or more", "rsi_lo": "RSI 30 or less",
+          "recent_big": "a big move in the last 3 bars", "quiet": "very quiet last 5 bars"}
+PC_H = 3   # "next big move" means within this many bars
+
+
+def pc_mask(c, h, l, v, i, thr, intra):
+    """Which PC_CONDS describe the market at bar i. Uses bars up to i only."""
+    def atr(a, b):
+        return mean([max(h[j] - l[j], abs(h[j] - c[j - 1]), abs(l[j] - c[j - 1])) for j in range(a, b)])
+    a5, a14, a30 = atr(i - 4, i + 1), atr(i - 13, i + 1), atr(i - 29, i + 1)
+    on = {"squeeze": a5 < 0.7 * a30}
+    rg = [h[j] - l[j] for j in range(i - 6, i + 1)]
+    on["narrow"] = rg[-1] <= min(rg)
+    base = [x for x in v[i - 22:i - 2] if x]
+    on["vol_build"] = bool(v[i] and len(base) >= 10 and mean(v[i - 2:i + 1]) / mean(base) >= 1.5)
+    on["near_high"] = max(h[i - 20:i + 1]) - c[i] <= 0.5 * a14
+    on["near_low"] = c[i] - min(l[i - 20:i + 1]) <= 0.5 * a14
+    F = mv_feat(c, h, l, v, i, False, intra)
+    on["trend_up"], on["trend_down"] = F["t"] >= 1.0, F["t"] <= -1.0
+    on["rsi_hi"], on["rsi_lo"] = F["rsi"] >= 70, F["rsi"] <= 30
+    rets = [abs(c[j] / c[j - 1] - 1) * 100 for j in range(i - 4, i + 1)]
+    on["recent_big"] = max(rets[-3:]) >= thr
+    on["quiet"] = max(rets) < 0.4 * thr
+    return sum(1 << k for k, name in enumerate(PC_CONDS) if on.get(name))
+
+
+def run_precursors(assets, hist, cfg, md):
+    thr_map = dict(EV_THR, **cfg.get("event_move_pct", {}))
+    res = {}
+    md += ["", "## Precursor study: what comes before a big move", "",
+           f"For every bar, did a big move happen within the next {PC_H} bars? 'Lift' is how many times more likely that is when the condition holds than normally. "
+           "Only conditions that are clearly more likely on the older 70% of history and still clearly more likely on the newest 30% are kept. Direction is reported only if it was consistent in both periods.", ""]
+    for f, base, k in BT_FRAMES:
+        thr = thr_map[f]
+        rows = []
+        for sym, g in assets:
+            S = hist.get((sym, base))
+            if not S:
+                continue
+            S = mv_agg(S, 7 if (f == "1w" and g == "Crypto") else k)
+            if not S or len(S["c"]) < 120:
+                continue
+            c, h, l, v = S["c"], S["h"], S["l"], S["v"]
+            n = len(c)
+            for i in range(55, n - PC_H):
+                big, dr = 0, 0
+                for j in range(i + 1, i + PC_H + 1):
+                    r = (c[j] / c[j - 1] - 1) * 100
+                    if abs(r) >= thr:
+                        big, dr = 1, (1 if r > 0 else -1)
+                        break
+                rows.append((i / n, pc_mask(c, h, l, v, i, thr, f in MV_INTRA), big, dr))
+        if len(rows) < 500:
+            md.append(f"**{f}**: not enough history.")
+            print(f"{f}: precursor study skipped (too little history)")
+            continue
+        train, test = [r for r in rows if r[0] < 0.7], [r for r in rows if r[0] >= 0.7]
+        b_tr = sum(r[2] for r in train) / len(train)
+        b_te = sum(r[2] for r in test) / len(test)
+        if min(b_tr, b_te) < 0.005:
+            md.append(f"**{f}**: big moves of {thr}% are too rare ({b_te * 100:.2f}% of bars) to study.")
+            print(f"{f}: precursor study skipped (big moves too rare)")
+            continue
+
+        def stat(sub, base_p):
+            n = len(sub)
+            if n < 2:
+                return 0, 0.0, 0.0, 0.0
+            p = sum(r[2] for r in sub) / n
+            z = (p - base_p) / max((base_p * (1 - base_p) / n) ** 0.5, 1e-9) / PC_H ** 0.5   # windows overlap, so the evidence is discounted
+            return n, p, p / base_p if base_p else 0.0, z
+        cands = [(name, 1 << i) for i, name in enumerate(PC_CONDS)]
+        cands += [(a[0] + " + " + b[0], a[1] | b[1]) for ai, a in enumerate(cands[:len(PC_CONDS)]) for b in cands[ai + 1:len(PC_CONDS)]]
+        rec = {"thr": thr, "base_train": round(b_tr * 100, 2), "base_test": round(b_te * 100, 2), "rules": [], "all": []}
+        md += [f"**{f}**: big move = {thr}% or more. Normal chance of one within {PC_H} bars: {b_tr * 100:.1f}% (older), {b_te * 100:.1f}% (newest).", "",
+               "| Condition | Older: bars | Chance | Lift | Newest: bars | Chance | Lift | Verdict |", "|---|---|---|---|---|---|---|---|"]
+        good = []
+        for name, m in cands:
+            sub_tr = [r for r in train if r[1] & m == m]
+            n1, p1, l1, z1 = stat(sub_tr, b_tr)
+            if n1 < 50 or l1 < 1.3 or z1 < 3.0:
+                continue
+            sub_te = [r for r in test if r[1] & m == m]
+            n2, p2, l2, z2 = stat(sub_te, b_te)
+            ok = n2 >= 40 and l2 >= 1.2 and z2 >= 2.0
+            ups_tr = [r[3] for r in sub_tr if r[2] and r[3]]
+            ups_te = [r[3] for r in sub_te if r[2] and r[3]]
+            lean = 0
+            if len(ups_tr) >= 25 and len(ups_te) >= 25:
+                u1, u2 = sum(1 for x in ups_tr if x > 0) / len(ups_tr), sum(1 for x in ups_te if x > 0) / len(ups_te)
+                lean = 1 if (u1 >= 0.58 and u2 >= 0.58) else -1 if (u1 <= 0.42 and u2 <= 0.42) else 0
+            good.append((z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean))
+        good.sort(reverse=True)
+        for z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean in good[:10]:
+            lt = {1: " (leans up)", -1: " (leans down)", 0: ""}[lean]
+            md.append(f"| {name} | {n1} | {p1 * 100:.1f}% | {l1:.2f}x | {n2} | {p2 * 100:.1f}% | {l2:.2f}x | {'**ACCEPTED**' if ok else 'rejected'}{lt} |")
+            print(f"     {f} {name}: older n={n1} {p1 * 100:.1f}% lift {l1:.2f} | newest n={n2} {p2 * 100:.1f}% lift {l2:.2f} => {'ACCEPTED' if ok else 'rejected'}{lt}")
+            if ok and len(rec["rules"]) < 4 and not any((m & r["mask"]) == r["mask"] for r in rec["rules"]):
+                rec["rules"].append({"conds": name.split(" + "), "mask": m, "p": round(p2 * 100, 1), "base": round(b_te * 100, 1), "lift": round(l2, 2), "n": n2, "lean": lean})
+        if not good:
+            md.append("| none | | | | | | | no condition was clearly more likely on the older data |")
+            print(f"{f}: no precursor stood out on the older data (normal chance {b_tr * 100:.1f}%)")
+        md.append("")
+        res[f] = rec
+    return res
+
+
+def mv_precursors(f):
+    """Rows whose latest completed bar matches an accepted precursor rule: [(row, rule)]."""
+    rules = (((ES.get("pre") or {}).get(f)) or {}).get("rules") or []
+    groups = ES.get("groups") or []
+    out = []
+    for r in ROWS[f].values():
+        pc = r.get("pc")
+        if pc is None or r["g"] not in groups:
+            continue
+        for rule in rules:
+            if pc & rule["mask"] == rule["mask"]:
+                out.append((r, rule))
+                break
+    return sorted(out, key=lambda x: -x[1]["lift"])
+
+
+def mv_pre_row(x):
+    r, rule = x
+    a = r["atr"]
+    lean = rule.get("lean", 0)
+    lt = {1: "Leans up", -1: "Leans down", 0: "Direction unclear"}[lean]
+    why = "; ".join(PC_TXT[c] for c in rule["conds"])
+    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+            f'<td>{lt}<div class="mut">{esc(why)}. A big move followed {rule["p"]}% of the time on recent data, against {rule["base"]}% normally (n={rule["n"]}).</div></td>'
+            f'<td class="n">&plusmn;{a:.1f}%</td></tr>')
 
 
 def load_eventstudy():
@@ -1931,12 +2079,18 @@ def mv_stats(s, use_vol=True, intra=False, hl=True, W=None, ev_back=0, f="1d"):
             evr = list(ev_conds(c, h, l, v, ei, use_vol, intra, EV_THR[f]))
         except Exception:
             evr = None
+    pcm = None
+    if hl and ei >= 55:
+        try:
+            pcm = pc_mask(c, h, l, v, ei, EV_THR.get(f, 99), intra)
+        except Exception:
+            pcm = None
     sign = 1 if score >= 0 else -1
     agree = sum([r5 * sign > 0, r20 * sign > 0, (c[-1] - sma20) * sign > 0,
                  (pos > 0.6) if sign > 0 else (pos < 0.4), (volr is None or volr > 1) and ret1 * sign > 0])
     return {"price": rs(c[-1]), "ret1": round(ret1 * 100, 3), "z": round(ret1 / sig, 2), "volr": None if volr is None else round(volr, 2),
             "score": round(score, 2), "atr": round(max(atr, 0.02), 3), "agree": agree,
-            "pat": pat, "an": an, "piv": piv, "ppiv": ppiv, "r10": r10, "v10": v10, "tr": [ups, vt], "ev": evr}
+            "pat": pat, "an": an, "piv": piv, "ppiv": ppiv, "r10": r10, "v10": v10, "tr": [ups, vt], "ev": evr, "pc": pcm}
 
 
 def mv_assets(markets):
@@ -2007,7 +2161,7 @@ def mv_refresh(a, markets, which, now):
     return ok
 
 
-MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev")
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc")
 MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
             "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
 
@@ -2039,7 +2193,7 @@ def mv_save(parts=("intra", "daily")):
 
         def pack(r):   # the study fields are only needed for rows that can appear in a list
             v = [r.get(x) for x in MV_KEYS]
-            if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5 and not r.get("ev"):
+            if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5 and not r.get("ev") and r.get("pc") is None:
                 v[9:] = [None] * (len(MV_KEYS) - 9)
             return v
         rows = {f: {k: pack(r) for k, r in ROWS[f].items()} for f in frames}
@@ -2245,6 +2399,15 @@ def mv_panel(f):
     h2 = '<tr><th>Asset</th><th>Setup</th><th class="n">Possible move</th></tr>'
     evs = mv_events(f)
     rules = ((ES.get("frames") or {}).get(f) or {}).get("rules")
+    pre = mv_precursors(f)
+    pre_rules = (((ES.get("pre") or {}).get(f)) or {}).get("rules")
+    h3 = '<tr><th>Asset</th><th>Why</th><th class="n">Typical bar</th></tr>'
+    prebox = ""
+    if pre_rules:
+        pu_, pd2, pn = [x for x in pre if x[1].get("lean") == 1], [x for x in pre if x[1].get("lean") == -1], [x for x in pre if not x[1].get("lean")]
+        prebox = (f'<p class="mut">Likely next big mover: {EV_THR[f]}% or more within {PC_H} bars, judged from what came before past big moves.</p>'
+                  f'<h4 class="up">Potential gainers</h4>{mv_table(pu_, mv_pre_row, h3)}<h4 class="down">Potential losers</h4>{mv_table(pd2, mv_pre_row, h3)}'
+                  f'<h4>Big move likely, direction unclear</h4>{mv_table(pn, mv_pre_row, h3)}')
     if rules:
         eu, ed = [x for x in evs if x[2] > 0], [x for x in evs if x[2] < 0]
         evbox = (f'<p class="mut">Big move: {EV_THR[f]}% or more in one {esc(label)} bar.</p><h4 class="up">Potential gainers</h4>{mv_table(eu, mv_ev_row, h2)}'
@@ -2252,13 +2415,15 @@ def mv_panel(f):
     else:
         evbox = (f'<p class="mut">No rule from the big-move study has held up on recent data for this time frame yet, so nothing is listed here. '
                  f'A big move here means {EV_THR[f]}% or more in one {esc(label)} bar. The unvalidated watch-list is below.</p>')
+    if prebox and not rules:
+        evbox = ""
     stamp = MV["intra"] if f in MV_INTRA else MV["daily"]
     note = (" Stocks outside their market hours show their last session; crypto and futures trade around the clock." if f in MV_INTRA else "")
     return f"""<p class="mut">Built from {esc(bars)}. Updated {esc(stamp)}.{note}</p>
 <div class="mvg">
 <div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume.</p>
 <h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
-<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{evbox}
+<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{prebox}{evbox}
 <details><summary>Pattern watch-list (not validated)</summary>{cal_flag(f)}
 <h4 class="up">Leaning up</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Leaning down</h4>{mv_table(pd_, mv_pot_row, h2)}</details></div>
 </div>"""
