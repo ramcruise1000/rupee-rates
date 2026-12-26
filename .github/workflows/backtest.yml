@@ -1,0 +1,36 @@
+name: Back-test the Potential lists
+
+# Replays the Potential score on the last months of real price history, checks how often the next bar moved the way
+# the score pointed, tunes the weights on the older 70% and keeps them only if they also held up on the newest 30%.
+# Results are saved to data/calibration.json and shown on the site after the next rebuild.
+on:
+  schedule:
+    - cron: "30 20 * * 6"    # every Sunday, 02:00 IST
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the back-test
+        run: python build.py --backtest
+      - name: Save the result
+        run: |
+          git config user.name "rate-bot"
+          git config user.email "rate-bot@users.noreply.github.com"
+          git pull --rebase --autostash -q || true
+          git add data/calibration.json
+          git diff --cached --quiet || git commit -m "Back-test update"
+          for i in 1 2 3; do git push -q && break; git pull --rebase -q; sleep 5; done
