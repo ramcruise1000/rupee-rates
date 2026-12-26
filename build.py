@@ -556,7 +556,7 @@ h1{font-size:1.7rem;line-height:1.25;margin:.6em 0 .3em}h2{font-size:1.25rem;mar
 .mvc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;overflow-x:auto}.mvc h3{margin:.1em 0}.mvc h4{margin:.8em 0 .2em}
 .mvc table{font-size:.84rem}.mvc td,.mvc th{padding:5px 6px}.bdg{font-size:.62rem;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--mut);margin-left:6px;vertical-align:middle}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px;border-bottom:1px solid var(--line)}.tabs button{font:inherit;font-size:.88rem;padding:6px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mut);cursor:pointer}.tabs button.on{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.st{margin-top:4px;font-size:.8rem}.st summary{cursor:pointer;color:var(--acc)}.sbox{padding:6px 0}.sbox p{margin:.3em 0;line-height:1.4}.sbox svg{display:block;background:var(--acc2);border-radius:6px}\n.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips button{font:inherit;font-size:.82rem;padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);cursor:pointer}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .big{font-size:2.1rem;font-weight:700}.up{color:#0b8a4a}.down{color:#c0392b}.mut{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
@@ -1370,6 +1370,202 @@ MV = {"intra": "", "daily": "", "n": 0, "miss": 0}
 MV_PAGE_N = 8
 
 
+# ================================================================ back-test and calibration of the Potential score
+BT_FETCH = {"m15": ("1mo", "15m"), "h1": ("6mo", "1h"), "d1": ("5y", "1d")}
+BT_FRAMES = [("15m", "m15", 1), ("1h", "h1", 1), ("4h", "h1", 4), ("1d", "d1", 1), ("1w", "d1", 5)]   # frame, base, bars per step (7 for crypto weeks)
+BT_GRID = [{"t": t, "pos": p, "vol": 0.25, "rsi": r} for t in (-0.6, -0.3, 0, 0.3, 0.6, 1.0) for p in (-0.8, -0.4, 0, 0.4, 0.8, 1.2) for r in (-1.0, 0, 1.0)]
+BT_THR = (0.8, 1.0, 1.4)
+CAL_FILE = os.path.join(DATA, "calibration.json")
+
+
+def bt_fetch(sym, base):
+    if FIX:
+        d = (fixture("stocks.json") or {}).get(f"{sym}|bt_{base}")
+        if not d:
+            raise RuntimeError("no fixture for " + sym)
+    else:
+        time.sleep(0.3)
+        d = yahoo_get(sym, *BT_FETCH[base])
+    res = d["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    n = len(res["timestamp"])
+    hs, ls, vs = q.get("high") or [None] * n, q.get("low") or [None] * n, q.get("volume") or [None] * n
+    c, h, l, v = [], [], [], []
+    for i in range(n):
+        x = q["close"][i]
+        if x is None:
+            continue
+        c.append(x); h.append(hs[i] if hs[i] is not None else x); l.append(ls[i] if ls[i] is not None else x); v.append(vs[i] or 0)
+    if len(c) < 120:
+        raise RuntimeError("too little history for " + sym)
+    return {"c": c, "h": h, "l": l, "v": v, "t": 0}
+
+
+def bt_rows(S, use_vol, intra):
+    c, h, l, v = S["c"], S["h"], S["l"], S["v"]
+    n = len(c)
+    out = []
+    for i in range(40, n - 1):
+        out.append((i / n, mv_feat(c, h, l, v, i, use_vol, intra), c[i + 1] / c[i] - 1, mv_pat(c, h, l, v, i)))
+    return out
+
+
+def bt_eval(rows, W, thr, cost):
+    n = hit = 0
+    sm = ss = 0.0
+    for _, F, nxt, _ in rows:
+        sc = mv_combine(F, W)
+        if abs(sc) >= thr:
+            d = 1 if sc > 0 else -1
+            r = nxt * d
+            n += 1; hit += r > 0
+            sm += r - cost; ss += (r - cost) ** 2
+    if n < 2:
+        return {"n": n, "hit": 0, "avg": 0, "t": 0}
+    m = sm / n
+    sd = max((ss / n - m * m), 1e-18) ** 0.5
+    return {"n": n, "hit": round(hit / n * 100, 1), "avg": round(m * 100, 3), "t": round(m / sd * n ** 0.5, 2)}
+
+
+def run_backtest():
+    cfg = mvc()
+    cost = cfg.get("backtest_cost_pct", 0.1) / 100 * 2   # round trip
+    uni = cfg.get("backtest_universe", ["crypto"])
+    assets = []
+    if "crypto" in uni:
+        assets += [(s + "-USD", "Crypto") for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST)] + [("BTC-USD", "Crypto"), ("ETH-USD", "Crypto")]
+    if "india" in uni:
+        assets += [((s if "." in s else s + ".NS"), "India") for s, _ in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS)]
+    if "us" in uni:
+        assets += [(s, "US") for s, _ in (cfg.get("us_stocks") or DEFAULT_US_STOCKS)]
+    assets = list(dict.fromkeys(assets))
+    hist = {}
+    for sym, g in assets:
+        for base in ("m15", "h1", "d1"):
+            try:
+                hist[(sym, base)] = bt_fetch(sym, base)
+            except Exception as e:
+                print(f"[backtest] {sym} {base}: {e}", file=sys.stderr)
+    print(f"back-test universe: {', '.join(uni)} | {len({k[0] for k in hist})} of {len(assets)} assets fetched | round-trip cost {cost * 100:.2f}%")
+    out = {"date": (datetime.now(timezone.utc) + IST).strftime("%d %b %Y"), "universe": uni, "cost_pct": round(cost * 100, 2), "frames": {}}
+    md = ["## Back-test of the Potential score", "",
+          f"Universe: {', '.join(uni)}. Round-trip cost assumed: {cost * 100:.2f}%. Test window: the most recent 30% of each asset's history.", "",
+          "| Frame | Setting | Signals (test) | Followed through | Avg per signal (net) | t-stat |", "|---|---|---|---|---|---|"]
+    for f, base, k in BT_FRAMES:
+        rows = []
+        for sym, g in assets:
+            S = hist.get((sym, base))
+            if not S:
+                continue
+            kk = (7 if (f == "1w" and g == "Crypto") else k)
+            S = mv_agg(S, kk)
+            if S and len(S["c"]) >= 120:
+                rows += bt_rows(S, g != "Crypto" and f not in ("1w",), f in MV_INTRA)
+        if len(rows) < 500:
+            print(f"{f}: not enough history ({len(rows)} bars), skipped")
+            continue
+        train = [r for r in rows if r[0] < 0.7]
+        test = [r for r in rows if r[0] >= 0.7]
+        thr0 = cfg.get("min_score", 1.0)
+        dflt_test = bt_eval(test, MV_W0, thr0, cost)
+        dflt_all = bt_eval(rows, MV_W0, thr0, cost)
+        best = None
+        for W in BT_GRID:
+            for thr in BT_THR:
+                e = bt_eval(train, W, thr, cost)
+                if e["n"] >= 30 and (best is None or e["t"] > best[2]["t"]):
+                    best = (W, thr, e)
+        rec = {"bars": len(rows), "default": {"W": MV_W0, "thr": thr0, "test": dflt_test, "all": dflt_all}, "accepted": False}
+        up = sum(1 for r in test if r[2] > 0) / len(test) * 100
+        rec["baseline_up_pct"] = round(up, 1)
+        # does a bigger score mean a better hit rate? (default weights, all data)
+        bk = []
+        for lo, hi in ((thr0, 1.4), (1.4, 2.0), (2.0, 99)):
+            n = hit = 0; sm = 0.0
+            for _, F, nxt, _ in rows:
+                sc = mv_combine(F, MV_W0)
+                if lo <= abs(sc) < hi:
+                    d = 1 if sc > 0 else -1
+                    n += 1; hit += nxt * d > 0; sm += nxt * d - cost
+            bk.append({"band": f"{lo:g} to {hi:g}" if hi < 99 else f"{lo:g}+", "n": n, "hit": round(hit / n * 100, 1) if n else None, "avg": round(sm / n * 100, 3) if n else None})
+        rec["buckets"] = bk
+        pat = {}
+        for _, F, nxt, p in rows:
+            d = MV_PAT[p][1]
+            if d:
+                x = pat.setdefault(p, [0, 0, 0.0]); x[0] += 1; x[1] += nxt * d > 0; x[2] += nxt * d - cost
+        rec["patterns"] = {p: {"n": x[0], "hit": round(x[1] / x[0] * 100, 1), "avg": round(x[2] / x[0] * 100, 3)} for p, x in pat.items() if x[0] >= 20}
+        line = f"| {f} | current weights | {dflt_test['n']} | {dflt_test['hit']}% | {dflt_test['avg']:+.3f}% | {dflt_test['t']} |"
+        md.append(line)
+        print(f"{f:4s} current: test n={dflt_test['n']} hit={dflt_test['hit']}% avg={dflt_test['avg']:+.3f}% t={dflt_test['t']} | up-bars baseline {up:.1f}%")
+        if best:
+            W, thr, tr = best
+            te = bt_eval(test, W, thr, cost)
+            ok = te["n"] >= 40 and te["avg"] > 0 and te["t"] >= 1.5
+            rec["best"] = {"W": W, "thr": thr, "train": tr, "test": te}
+            rec["accepted"] = ok
+            md.append(f"| {f} | tuned on older 70% ({'accepted' if ok else 'rejected'}) | {te['n']} | {te['hit']}% | {te['avg']:+.3f}% | {te['t']} |")
+            print(f"     tuned  : W={W} thr={thr} train n={tr['n']} t={tr['t']} -> test n={te['n']} hit={te['hit']}% avg={te['avg']:+.3f}% t={te['t']} => {'ACCEPTED' if ok else 'rejected'}")
+        print("     score bands (current weights, all data): " + "; ".join(f"{b['band']}: n={b['n']} hit={b['hit']}% avg={b['avg']}" for b in bk))
+        hits = [b["hit"] for b in bk if b["n"] >= 20 and b["hit"] is not None]
+        rec["aligned"] = all(hits[i] <= hits[i + 1] for i in range(len(hits) - 1)) if len(hits) >= 2 else None
+        print(f"     stronger score -> higher hit rate: {rec['aligned']}")
+        out["frames"][f] = rec
+    md += ["", "'Followed through' means the next bar moved in the direction the score pointed. Net average subtracts the assumed trading cost. The t-stat above about 1.5 is the bar for accepting tuned weights.", ""]
+    for f, rec in out["frames"].items():
+        md.append(f"**{f}** score bands (current weights): " + "; ".join(f"{b['band']} n={b['n']} hit={b['hit']}%" for b in rec["buckets"]) + f" | stronger score gives higher hit rate: {rec['aligned']}")
+        if rec["patterns"]:
+            md.append("  - patterns: " + ", ".join(f"{MV_PAT[p][0]} n={x['n']} hit={x['hit']}% avg={x['avg']:+.3f}%" for p, x in rec["patterns"].items()))
+    sp = os.environ.get("GITHUB_STEP_SUMMARY")
+    if sp:
+        with open(sp, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(md) + "\n")
+    if out["frames"]:
+        os.makedirs(DATA, exist_ok=True)
+        json.dump(out, open(CAL_FILE, "w", encoding="utf-8"), separators=(",", ":"))
+        print("saved", CAL_FILE)
+
+
+def load_calibration():
+    """Apply tuned weights only for frames where they held up on the most recent data."""
+    global MV_CAL
+    try:
+        MV_CAL = json.load(open(CAL_FILE, encoding="utf-8"))
+    except Exception:
+        MV_CAL = {}
+        return
+    if mvc().get("use_calibration", True):
+        for f, rec in MV_CAL.get("frames", {}).items():
+            if rec.get("accepted") and rec.get("best"):
+                MV_W[f] = dict(rec["best"]["W"])
+
+
+def cal_thr(f):
+    rec = (MV_CAL.get("frames") or {}).get(f)
+    if rec and rec.get("accepted") and rec.get("best") and mvc().get("use_calibration", True):
+        return rec["best"]["thr"]
+    return mvc().get("min_score", 1.0)
+
+
+def cal_note():
+    fr = (MV_CAL or {}).get("frames") or {}
+    if not fr:
+        return ""
+    names = {f: lab for f, lab, _ in MV_FRAMES}
+    parts = []
+    for f, rec in fr.items():
+        t = rec["best"]["test"] if rec.get("accepted") and rec.get("best") else rec["default"]["test"]
+        if t["n"] >= 20:
+            parts.append(f'{names[f]}: {t["hit"]}% of {t["n"]} signals')
+    if not parts:
+        return ""
+    return (f'<p><strong>Recent check.</strong> On {esc(MV_CAL["date"])} the Potential score was replayed on the most recent 30% of price history '
+            f'({esc(", ".join(MV_CAL.get("universe", [])))}). How often the next bar moved the way the score pointed: {esc("; ".join(parts))}. '
+            f'About half would be luck. This is a past test and is no promise for the future.</p>')
+
+
+
+
 def mvc():
     return CONFIG.get("movers", {})
 
@@ -1382,9 +1578,15 @@ def us_open(now):
     return now.weekday() < 5 and (13, 25) <= (now.hour, now.minute) <= (21, 15)
 
 
+def rs(x):
+    """Round to 7 significant figures, so a coin priced at 0.00001 keeps its digits."""
+    return float(f"{x:.7g}")
+
+
 def fetch_ohlc(sym, base):
     if FIX:
-        d = (fixture("stocks.json") or {}).get(sym)
+        fx = fixture("stocks.json") or {}
+        d = fx.get(f"{sym}|{base}") or fx.get(sym)
         if not d:
             raise RuntimeError("no fixture for " + sym)
     else:
@@ -1400,8 +1602,8 @@ def fetch_ohlc(sym, base):
         x = q["close"][i]
         if x is None:
             continue
-        c.append(round(x, 4)); h.append(round(hs[i] if hs[i] is not None else x, 4))
-        l.append(round(ls[i] if ls[i] is not None else x, 4)); v.append(vs[i] or 0); ts.append(res["timestamp"][i])
+        c.append(rs(x)); h.append(rs(hs[i] if hs[i] is not None else x))
+        l.append(rs(ls[i] if ls[i] is not None else x)); v.append(vs[i] or 0); ts.append(res["timestamp"][i])
     if len(c) < 30:
         raise RuntimeError("too few bars for " + sym)
     k = MV_FETCH[base][2]
@@ -1442,41 +1644,124 @@ def mv_frame(a, D, f):
     return S if S and len(S["c"]) >= 30 else None
 
 
-def mv_stats(s, use_vol=True, intra=False):
-    """Everything the two lists need from one bar series (closes, highs, lows, volumes)."""
-    c, h, l, v = s["c"], s["h"], s["l"], s["v"]
-    n = len(c)
-    rets = [c[i] / c[i - 1] - 1 for i in range(1, n) if c[i - 1]]
-    sig = stdev(rets[-21:-1]) or 1e-9
-    ret1 = rets[-1]
+MV_PAT = {"breakout": ("Breakout above the 10-bar high", 1), "breakdown": ("Breakdown below the 10-bar low", -1),
+          "vol_uptrend": ("Uptrend with rising volume", 1), "vol_downtrend": ("Downtrend with rising volume", -1),
+          "pullback_up": ("Pullback inside an uptrend", 1), "bounce_down": ("Bounce inside a downtrend", -1),
+          "overextended_up": ("Overextended rally (RSI above 75)", -1), "oversold": ("Oversold fall (RSI below 25)", 1), "none": ("No clear pattern", 0)}
+
+
+def mv_pat(c, h, l, v, i):
+    """Name the pattern at bar i from the 10 bars before it (and the 20-bar average). Same rules for the live bar and for history."""
+    if i < 21:
+        return "none"
+    r10 = c[i] / c[i - 10] - 1
+    ups = sum(1 for j in range(i - 9, i + 1) if c[j] > c[j - 1])
+    sma = mean(c[i - 19:i + 1])
+    hi10, lo10 = max(h[i - 10:i]), min(l[i - 10:i])
+    v0 = mean(v[i - 9:i - 4])
+    volok = (not v0) or mean(v[i - 4:i + 1]) / v0 > 1.05
+    d = [c[j] - c[j - 1] for j in range(i - 13, i + 1)]
+    up, dn = sum(x for x in d if x > 0), -sum(x for x in d if x < 0)
+    rsi = 100 - 100 / (1 + up / dn) if dn else 100.0
+    if c[i] > hi10 and volok:
+        return "breakout"
+    if c[i] < lo10 and volok:
+        return "breakdown"
+    if rsi > 75 and ups >= 8:
+        return "overextended_up"
+    if rsi < 25 and ups <= 2:
+        return "oversold"
+    if ups >= 7 and c[i] > sma and volok and r10 > 0:
+        return "vol_uptrend"
+    if ups <= 3 and c[i] < sma and volok and r10 < 0:
+        return "vol_downtrend"
+    if r10 > 0 and c[i] > sma and c[i] <= c[i - 1]:
+        return "pullback_up"
+    if r10 < 0 and c[i] < sma and c[i] >= c[i - 1]:
+        return "bounce_down"
+    return "none"
+
+
+def mv_piv(H, L, C):
+    p = (H + L + C) / 3
+    return [rs(p), rs(2 * p - L), rs(2 * p - H), rs(p + H - L), rs(p - (H - L))]   # P, R1, S1, R2, S2
+
+
+MV_W0 = {"t": 0.6, "pos": 0.8, "vol": 0.25, "rsi": 1.0}   # weights of the Potential score; calibration may replace them per time frame
+MV_W = {f: dict(MV_W0) for f, _, _ in MV_FRAMES}
+MV_CAL = {}   # last back-test summary, loaded from data/calibration.json
+
+
+def mv_feat(c, h, l, v, i, use_vol=True, intra=False):
+    """Raw features at bar i, using only bars up to i (so the same code can be replayed on history)."""
+    sig = stdev([c[j] / c[j - 1] - 1 for j in range(i - 20, i)]) or 1e-9
+    ret1 = c[i] / c[i - 1] - 1
     volr = None
     if use_vol:
-        base = [x for x in (v[-22:-2] if intra else v[-21:-1]) if x]
-        cur = mean(v[-2:]) if intra else v[-1]
+        base = [x for x in (v[i - 21:i - 1] if intra else v[i - 20:i]) if x]
+        cur = mean(v[i - 1:i + 1]) if intra else v[i]
         if cur and len(base) >= 10:
             volr = cur / mean(base)
-    r5, r20 = c[-1] / c[-6] - 1, c[-1] / c[-21] - 1
-    lo20, hi20 = min(l[-20:]), max(h[-20:])
-    pos = (c[-1] - lo20) / (hi20 - lo20) if hi20 > lo20 else 0.5
-    sma20 = mean(c[-20:])
-    d = [c[i] - c[i - 1] for i in range(n - 14, n)]
+    r5, r20 = c[i] / c[i - 5] - 1, c[i] / c[i - 20] - 1
+    lo20, hi20 = min(l[i - 19:i + 1]), max(h[i - 19:i + 1])
+    pos = (c[i] - lo20) / (hi20 - lo20) if hi20 > lo20 else 0.5
+    d = [c[j] - c[j - 1] for j in range(i - 13, i + 1)]
     up, dn = sum(x for x in d if x > 0) / 14, -sum(x for x in d if x < 0) / 14
     rsi = 100 - 100 / (1 + up / dn) if dn else 100.0
-    tr = [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) for i in range(n - 14, n)]
-    atr = mean(tr) / c[-1] * 100
     t = clip(0.5 * r5 / (sig * 5 ** .5) + 0.5 * r20 / (sig * 20 ** .5), -3, 3)
-    score = 0.6 * t + 0.8 * (pos - 0.5) * 2
-    if volr and volr > 1.2:
-        score *= 1 + 0.25 * min(volr - 1.2, 1)
-    if rsi > 75:
-        score -= 1.0
-    elif rsi < 25:
-        score += 1.0
+    return {"t": t, "pos": pos, "rsi": rsi, "volr": volr, "ret1": ret1, "sig": sig, "r5": r5, "r20": r20, "sma20": mean(c[i - 19:i + 1])}
+
+
+def mv_combine(F, W):
+    score = W["t"] * F["t"] + W["pos"] * 2 * (F["pos"] - 0.5)
+    if F["volr"] and F["volr"] > 1.2:
+        score *= 1 + W["vol"] * min(F["volr"] - 1.2, 1)
+    if F["rsi"] > 75:
+        score -= W["rsi"]
+    elif F["rsi"] < 25:
+        score += W["rsi"]
+    return score
+
+
+def mv_stats(s, use_vol=True, intra=False, hl=True, W=None):
+    """Everything the two lists and the study panel need from one bar series (closes, highs, lows, volumes)."""
+    c, h, l, v = s["c"], s["h"], s["l"], s["v"]
+    n = len(c)
+    F = mv_feat(c, h, l, v, n - 1, use_vol, intra)
+    sig, ret1, volr, r5, r20, pos, sma20 = F["sig"], F["ret1"], F["volr"], F["r5"], F["r20"], F["pos"], F["sma20"]
+    tr = [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) for i in range(n - 14, n)]
+    atr = mean(tr) / (c[-1] or 1e-12) * 100
+    score = mv_combine(F, W or MV_W0)
+    # --- study: pivots, last 10 bars, pattern and how that pattern did before
+    if hl:
+        piv, ppiv = mv_piv(h[-1], l[-1], c[-1]), mv_piv(h[-2], l[-2], c[-2])
+    else:
+        piv, ppiv = mv_piv(max(c[-5:]), min(c[-5:]), c[-1]), mv_piv(max(c[-6:-1]), min(c[-6:-1]), c[-2])
+    r10 = [round((c[i] / c[i - 1] - 1) * 1e4) for i in range(n - 10, n)]
+    v10 = []
+    for i in range(n - 10, n):
+        b = [x for x in v[max(0, i - 10):i] if x]
+        v10.append(round(v[i] / mean(b) * 10) if (use_vol and v[i] and len(b) >= 5) else None)
+    ups = sum(1 for x in r10 if x > 0)
+    vols = [x for x in v[-10:]]
+    vt = round(mean(vols[5:]) / mean(vols[:5]) * 100) if (use_vol and mean(vols[:5]) > 0) else None
+    pat = mv_pat(c, h, l, v, n - 1)
+    dirn = MV_PAT[pat][1]
+    an = [0, 0, 0]
+    if dirn:
+        moves = [(c[i + 1] / c[i] - 1) * dirn for i in range(21, n - 1) if mv_pat(c, h, l, v, i) == pat]
+        if moves:
+            an = [len(moves), sum(1 for x in moves if x > 0), round(mean(moves) * 1e4)]
+        if an[0] >= 8:
+            score += dirn * (0.5 + clip((an[1] / an[0] - 0.5) * 3, -1, 1))
+        else:
+            score += dirn * 0.3
     sign = 1 if score >= 0 else -1
     agree = sum([r5 * sign > 0, r20 * sign > 0, (c[-1] - sma20) * sign > 0,
                  (pos > 0.6) if sign > 0 else (pos < 0.4), (volr is None or volr > 1) and ret1 * sign > 0])
-    return {"price": round(c[-1], 4), "ret1": round(ret1 * 100, 3), "z": round(ret1 / sig, 2), "volr": None if volr is None else round(volr, 2),
-            "score": round(score, 2), "atr": round(max(atr, 0.02), 3), "agree": agree}
+    return {"price": rs(c[-1]), "ret1": round(ret1 * 100, 3), "z": round(ret1 / sig, 2), "volr": None if volr is None else round(volr, 2),
+            "score": round(score, 2), "atr": round(max(atr, 0.02), 3), "agree": agree,
+            "pat": pat, "an": an, "piv": piv, "ppiv": ppiv, "r10": r10, "v10": v10, "tr": [ups, vt]}
 
 
 def mv_assets(markets):
@@ -1538,7 +1823,7 @@ def mv_refresh(a, markets, which, now):
         if not S:
             continue
         try:
-            r = mv_stats(S, use_vol=(a["kind"] == "ohlc" and a["g"] != "Crypto" and f != "1m"), intra=f in MV_INTRA)
+            r = mv_stats(S, use_vol=(a["kind"] == "ohlc" and a["g"] != "Crypto" and f != "1m"), intra=f in MV_INTRA, hl=(a["kind"] == "ohlc"), W=MV_W[f])
         except Exception as e:
             print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
             continue
@@ -1547,7 +1832,7 @@ def mv_refresh(a, markets, which, now):
     return ok
 
 
-MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t")
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr")
 MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
             "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
 
@@ -1575,7 +1860,14 @@ def mv_save(parts=("intra", "daily")):
     os.makedirs(DATA, exist_ok=True)
     for part in parts:
         path, frames = MV_FILES[part]
-        rows = {f: {k: [r.get(x) for x in MV_KEYS] for k, r in ROWS[f].items()} for f in frames}
+        keep_min = mvc().get("min_score", 1.0)
+
+        def pack(r):   # the study fields are only needed for rows that can appear in a list
+            v = [r.get(x) for x in MV_KEYS]
+            if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5:
+                v[9:] = [None] * (len(MV_KEYS) - 9)
+            return v
+        rows = {f: {k: pack(r) for k, r in ROWS[f].items()} for f in frames}
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"asof": MV[part], "rows": rows}, fh, separators=(",", ":"))
 
@@ -1588,6 +1880,7 @@ def collect_movers(markets):
     """Full build: fetch every time frame for every asset, keep the last good row when a fetch fails."""
     if not movers_on():
         return
+    load_calibration()
     mv_load()
     now = datetime.now(timezone.utc)
     assets = mv_assets(markets)
@@ -1609,6 +1902,7 @@ def run_live_movers(now):
     """Live run: refresh only the markets that are open, for the 15 min, 1 hour and 4 hour frames."""
     if not movers_on():
         return
+    load_calibration()
     mv_load()
     if not ROWS["1d"]:
         print("[movers] no saved rows yet; the next full rebuild creates them", file=sys.stderr)
@@ -1644,13 +1938,11 @@ def mv_lists(f):
         for c in CRYPTO_ALL:
             if c["symbol"].upper() in STABLES or c.get(fld) is None or (c["symbol"].upper() in {k[1] for k in mom if k[0] == "Crypto"}):
                 continue
-            if any(r["g"] == "Crypto" and r["sym"].upper() == c["symbol"].upper() for r in rows):
-                continue   # that coin has its own bar-based row
             vr = (1 + c["volch"] / 100) if (f == "1d" and c.get("volch") is not None) else None
             if abs(c[fld]) >= thr * scale and (c.get("vol") or 0) >= cfg.get("min_crypto_volume_usd", 5e6) and (vr is None or vr >= 1.0):
                 mom[("Crypto", c["symbol"].upper())] = {"name": c["name"], "sym": c["symbol"], "g": "Crypto", "cur": "$", "price": c["usd"], "chg": c[fld],
                                                         "volr": vr, "z": None, "rank": abs(c[fld]) / thr * min(max(vr or 1, 1), 3), "coin": c, "slug": None}
-    pot = [r for r in rows if abs(r["score"]) >= cfg.get("min_score", 1.0)]
+    pot = [r for r in rows if abs(r["score"]) >= cal_thr(f)]
     return sorted(mom.values(), key=lambda r: -r["rank"]), sorted(pot, key=lambda r: -abs(r["score"]))
 
 
@@ -1672,9 +1964,54 @@ def mv_name(r):
     return (f'<a href="{link}">{nm}</a>' if link else nm) + f'<span class="bdg">{esc(r["g"])}</span>'
 
 
+def mv_lv(r, x):
+    return mv_price(dict(r, price=x))
+
+
+def mv_study(r):
+    if not r.get("piv") or not r.get("r10"):
+        return ""
+    lab, dirn = MV_PAT.get(r.get("pat") or "none", MV_PAT["none"])
+    r10, v10 = r["r10"], r.get("v10") or []
+    mx = max(max(abs(x) for x in r10), 1)
+    bars = ""
+    for i, x in enumerate(r10):
+        hh = max(1, round(abs(x) / mx * 18))
+        y = 20 - hh if x >= 0 else 20
+        bars += f'<rect x="{i * 14 + 2}" y="{y}" width="10" height="{hh}" fill="{"#0b8a4a" if x >= 0 else "#c0392b"}"/>'
+        vv = v10[i] if i < len(v10) else None
+        if vv:
+            vh = max(1, round(min(vv, 30) / 30 * 14))
+            bars += f'<rect x="{i * 14 + 2}" y="{58 - vh}" width="10" height="{vh}" fill="#8a8a82" opacity=".7"/>'
+    svg = (f'<svg viewBox="0 0 140 60" width="140" height="60" role="img" aria-label="Last 10 bars: return above, volume below">'
+           f'<line x1="0" y1="20" x2="140" y2="20" stroke="#bbb" stroke-width=".5"/>{bars}</svg>')
+    ups, vt = (r.get("tr") or [0, None])[:2]
+    tot = sum(r10) / 100
+    p, r1, s1, r2, s2 = (mv_lv(r, x) for x in r["piv"])
+    pp, pr1, ps1, pr2, ps2 = r["ppiv"]
+    c = r["price"]
+    close = ("above R2" if c > pr2 else "above R1" if c > pr1 else "above the pivot" if c > pp else
+             "below S2" if c < ps2 else "below S1" if c < ps1 else "below the pivot")
+    an = r.get("an") or [0, 0, 0]
+    if dirn and an[0] >= 5:
+        past = (f'In {an[0]} earlier cases of this pattern the next bar moved the same way {an[1]} times ({round(an[1] / an[0] * 100)}%), '
+                f'average {an[2] / 100:+.2f}%.' + (" Small sample, treat with care." if an[0] < 8 else ""))
+    elif dirn:
+        past = ("No earlier case of this pattern in the saved history." if not an[0] else
+                f"Only {an[0]} earlier case{'s' if an[0] > 1 else ''} of this pattern in the saved history, too few to judge.")
+    else:
+        past = ""
+    vtxt = f"; volume {'up' if vt and vt > 105 else 'down' if vt and vt < 95 else 'flat'} ({vt - 100:+d}% vs the 5 bars before)" if vt else ""
+    return (f'<details class="st"><summary>Study</summary><div class="sbox">{svg}<div class="mut">Last 10 bars, oldest left. Return above the line, volume below.</div>'
+            f'<p><b>{esc(lab)}</b>{" (leans up)" if dirn > 0 else " (leans down)" if dirn < 0 else ""}. {ups} of 10 bars up, {tot:+.1f}% in total{vtxt}.</p>'
+            f'<p>Latest close is {close}, measured against the previous bar\'s levels.</p>'
+            f'<p>Levels for the next bar: S2 {s2} &middot; S1 {s1} &middot; pivot {p} &middot; R1 {r1} &middot; R2 {r2}.</p>'
+            f'{"<p>" + esc(past) + "</p>" if past else ""}</div></details>')
+
+
 def mv_mom_row(r):
     vol = f'{r["volr"]:.1f}x' if r["volr"] else "n/a"
-    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div></td>'
+    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div>{mv_study(r)}</td>'
             f'<td class="n">{mv_price(r)}</td><td class="n">{pct_html(r["chg"])}</td><td class="n">{vol}</td></tr>')
 
 
@@ -1684,8 +2021,9 @@ def mv_pot_row(r):
     lo, hi = (a * 0.5, a) if up else (-a, -a * 0.5)
     strength = "Strong" if abs(r["score"]) >= 2.0 else "Moderate" if abs(r["score"]) >= 1.4 else "Mild"
     dp = 2 if a < 1 else 1
-    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div></td>'
-            f'<td>{strength} {"up" if up else "down"}<div class="mut">{r["agree"]} of 5 signals</div></td>'
+    lab = MV_PAT.get(r.get("pat") or "none", MV_PAT["none"])[0]
+    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+            f'<td>{strength} {"up" if up else "down"}<div class="mut">{esc(lab)}<br>{r["agree"]} of 5 signals</div></td>'
             f'<td class="n"><span class="{"up" if up else "down"}">{lo:+.{dp}f}% to {hi:+.{dp}f}%</span></td></tr>')
 
 
@@ -1752,7 +2090,7 @@ def movers_html():
 <details><summary>How these lists are calculated</summary>
 <p><strong>Time frames.</strong> 15 min, 1 hour and 1 day use bars of that size. 4 hours is built from hourly bars, 1 week from five daily bars (seven for crypto) and 1 month from monthly bars. Each frame is judged against the asset's own normal swing for that bar size.</p>
 <p><strong>Momentum.</strong> An asset is listed when its latest bar moves at least a set amount (15 min {MV_MIN["15m"][0]}%, 1 hour {MV_MIN["1h"][0]}%, 4 hours {MV_MIN["4h"][0]}%, 1 day {MV_MIN["1d"][0]}%, 1 week {MV_MIN["1w"][0]}%, 1 month {MV_MIN["1m"][0]}%; double for crypto), at least 1.5 times its normal swing, and volume is above its recent average. Indices, commodities, currencies and crypto have no reliable volume here, so they need a move of 2 times the normal swing instead. For the wider crypto list the 1 hour, 1 day, 1 week and 1 month moves come from the exchange-wide figures with at least $5 million traded.</p>
-<p><strong>Potential.</strong> Each asset gets a score from its recent trend (scaled by its normal swing), where it sits in its recent high-low range, whether volume confirms, and an adjustment when it looks overbought (RSI above 75) or oversold (below 25). Only scores of 1.0 or more are listed. "Signals" counts how many of five checks agree. "Possible move" is the asset's own average range per bar over the last 14 bars, shown as half to one full range in the direction of the lean. It describes how far the asset typically moves in that period, not where it will go.</p></details>
+<p><strong>Potential.</strong> Each asset gets a score from its recent trend (scaled by its normal swing), where it sits in its recent high-low range, whether volume confirms, and an adjustment when it looks overbought (RSI above 75) or oversold (below 25). Only scores of 1.0 or more are listed. "Signals" counts how many of five checks agree. "Possible move" is the asset's own average range per bar over the last 14 bars, shown as half to one full range in the direction of the lean. It describes how far the asset typically moves in that period, not where it will go.</p>{cal_note()}</details>
 </section>{mv_js()}"""
 
 
@@ -2332,4 +2670,4 @@ def main():
 
 
 if __name__ == "__main__":
-    run_probe() if "--probe" in sys.argv else (run_live() if "--live" in sys.argv else main())
+    run_backtest() if "--backtest" in sys.argv else run_probe() if "--probe" in sys.argv else (run_live() if "--live" in sys.argv else main())
