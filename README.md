@@ -1,4 +1,4 @@
-# RemitRate India Autopilot
+# Global Market Mood Index (autopilot site)
 
 Self-updating static site: INR exchange rates, Indian index levels, crypto prices,
 crypto Fear & Greed, and an "India Market Mood" score. Rebuilds daily on GitHub Actions

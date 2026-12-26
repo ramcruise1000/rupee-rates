@@ -582,6 +582,11 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 .mc{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--card)}
 .mc.off{opacity:.55}.mc .mn{font-weight:600;font-size:.92rem;line-height:1.25;min-height:2.3em}.mc .ms{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .mc .mv{font-size:2rem;font-weight:800;line-height:1.1}.mc .ml{font-size:.85rem;font-weight:600}
+.gx{margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gxh{font-weight:700;font-size:1.05rem}.gxs{font-size:1.5rem;font-weight:800;margin-left:8px}
+.gcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}@media(max-width:560px){.gcols{grid-template-columns:1fr}}
+.gcol{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gcol h3{margin:.2em 0 .4em;font-size:1.05rem}.gcol h4{margin:1em 0 .3em;font-size:.92rem}
+.gg1 h3{color:#0b8a4a}.gf1 h3{color:#c0392b}.gcol ul{list-style:none;margin:0;padding:0}.gcol li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.gcol li a{text-decoration:none;color:var(--fg)}.gcol .gn{font-weight:600}.gcol .gg{font-size:.78rem;color:var(--mut);margin-left:4px}.gcol li b{min-width:2ch;text-align:right}.gcol p{margin:.3em 0}
 .mbar{position:relative;height:8px;border-radius:99px;margin:8px 0 6px;background:linear-gradient(90deg,hsl(0,65%,45%),hsl(60,65%,45%),hsl(120,65%,45%))}
 .mbar .mk{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:2px solid #222;transition:left .6s}
 .stale{color:#c0392b;font-weight:600}.sp{display:block;width:100%;height:34px}.mf[hidden]{display:none}h1.hm{font-size:1.35rem}
@@ -1286,7 +1291,7 @@ def spark(vals, score):
             f'<polyline fill="none" stroke="{col}" stroke-width="2" vector-effect="non-scaling-stroke" points="{pts}"/></svg>')
 
 
-def mood_card_tile(name, href, key, m):
+def mood_card_tile(name, href, key, m, kind="mood", grp=""):
     if not m:
         return f'<div class="mc off"><div class="mn">{esc(name)}</div><div class="mut">No data</div></div>'
     sc = m["score"]
@@ -1294,28 +1299,82 @@ def mood_card_tile(name, href, key, m):
     zc = f' data-zc="{esc(key)}"' if key else ""
     bar = f' data-bar="{esc(key)}"' if key else ""
     hist = [h[1] for h in m.get("hist", [])]
-    return (f'<a class="mc" href="{href}"{zc} style="background:{zone_bg(sc)}"><div class="mn">{esc(name)}</div>'
+    return (f'<a class="mc" href="{href}"{zc} data-kind="{kind}" data-g="{esc(grp)}" style="background:{zone_bg(sc)}"><div class="mn">{esc(name)}</div>'
             f'<div class="ms"><span class="mv">{lv("|score", "n0", format(sc, ".0f"))}</span>'
             f'<span class="ml">{lv("|label", "txt", esc(m["label"]))}</span></div>'
             f'<div class="mbar"><i class="mk"{bar} style="left:{clip(sc):.0f}%"></i></div>{spark(hist, sc)}</a>')
+
+
+def gsum_html(ents):
+    """Overall index plus extreme greed / extreme fear lists for one time frame.
+    ents = (name, href, group, kind, score); kind 'trend' (gold, oil, currencies) is left out: it measures trend, not fear or greed."""
+    es = [e for e in ents if e[3] != "trend"]
+    mood = [e[4] for e in es if e[3] == "mood"]
+    avg = sum(mood) / len(mood) if mood else None
+
+    def li(e):
+        return (f'<li><a href="{esc(e[1])}"><span class="gn">{esc(e[0])}</span> <span class="gg">{esc(e[2])}</span></a>'
+                f'<b>{e[4]:.0f}</b></li>')
+
+    def lst(items, none):
+        return "<ul>" + "".join(li(e) for e in items) + "</ul>" if items else f'<p class="mut">{none}</p>'
+
+    g_ex = sorted([e for e in es if e[4] >= 80], key=lambda e: -e[4])
+    g_lean = sorted([e for e in es if 60 <= e[4] < 80], key=lambda e: -e[4])
+    f_ex = sorted([e for e in es if e[4] < 20], key=lambda e: e[4])
+    f_lean = sorted([e for e in es if 20 <= e[4] < 40], key=lambda e: e[4])
+    top = ""
+    if avg is not None:
+        top = (f'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">{avg:.0f} &middot; {esc(mood_label(avg))}</span></div>'
+               f'<div class="mbar"><i class="mk" style="left:{clip(avg):.0f}%"></i></div>'
+               f'<div class="mut">Average of {len(mood)} markets (India, US futures, world indices, crypto). Our own estimate.</div></div>')
+    return (top + '<div class="gcols">'
+            '<div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>' + lst(g_ex, "No market is in extreme greed on this time frame.") +
+            '<h4>Leaning greed <span class="mut">(60 to 80)</span></h4>' + lst(g_lean, "None.") + '</div>'
+            '<div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>' + lst(f_ex, "No market is in extreme fear on this time frame.") +
+            '<h4>Leaning fear <span class="mut">(20 to 40)</span></h4>' + lst(f_lean, "None.") + '</div></div>')
+
+
+GSUM_JS = r"""(function(){
+function E(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function lab(s){return s<20?'Extreme Fear':s<40?'Fear':s<60?'Neutral':s<80?'Greed':'Extreme Greed';}
+function li(e){return '<li><a href="'+E(e.h)+'"><span class="gn">'+E(e.n)+'</span> <span class="gg">'+E(e.g)+'</span></a><b>'+Math.round(e.s)+'</b></li>';}
+function ls(a,no){return a.length?'<ul>'+a.map(li).join('')+'</ul>':'<p class="mut">'+no+'</p>';}
+function up(pane){
+ var box=pane.querySelector('.gsum');if(!box)return;var es=[];
+ pane.querySelectorAll('a.mc[data-kind]').forEach(function(c){var k=c.getAttribute('data-kind');if(k==='trend')return;
+  var v=parseFloat((c.querySelector('.mv')||{}).textContent);if(v!==v)return;
+  es.push({n:c.querySelector('.mn').textContent,h:c.getAttribute('href'),g:c.getAttribute('data-g')||'',s:v,k:k});});
+ var m=es.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
+ function sel(f){return es.filter(f);}
+ var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
+ var top=a===null?'':'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span></div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets (India, US futures, world indices, crypto). Our own estimate.</div></div>';
+ box.innerHTML=top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(sel(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed on this time frame.')+'<h4>Leaning greed <span class="mut">(60 to 80)</span></h4>'+ls(sel(function(e){return e.s>=60&&e.s<80;}).sort(d),'None.')+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(sel(function(e){return e.s<20;}).sort(u),'No market is in extreme fear on this time frame.')+'<h4>Leaning fear <span class="mut">(20 to 40)</span></h4>'+ls(sel(function(e){return e.s>=20&&e.s<40;}).sort(u),'None.')+'</div></div>';
+}
+document.querySelectorAll('.mf').forEach(function(p){
+ var g=p.querySelector('.mgrid'),t=null;if(!g||!window.MutationObserver)return;
+ new MutationObserver(function(){clearTimeout(t);t=setTimeout(function(){up(p);},400);}).observe(g,{subtree:true,childList:true,characterData:true});
+});
+})();"""
 
 
 def mood_hero(moods, fng):
     """Time-frame tabs, then a colour-coded card (score, gauge bar, trend graph) for every market. Shown first on the home page."""
     groups = []   # (title, [(name, href, key template or None, {tf: mood})])
     if moods:
-        groups.append(("India", [("India (Nifty 50)", url(TFS["daily"]["slug"] + "/"), "m|{tf}", moods)]))
+        groups.append(("India", [("India (Nifty 50)", url(TFS["daily"]["slug"] + "/"), "m|{tf}", moods, "mood")]))
     assets = global_assets() if global_on() else []
     titles = BOARD_ORDER + [g for g in dict.fromkeys(a["group"] for a in assets) if g not in BOARD_ORDER]
     for g in titles:
         items = []
         for a in [x for x in assets if x["group"] == g]:
             mm = G["moods"].get(a["slug"], {})
-            items.append((a["name"], url(a["slug"] + "-today/") if mm else "", "q|" + a["slug"] + "|{tf}", mm))
+            items.append((a["name"], url(a["slug"] + "-today/") if mm else "", "q|" + a["slug"] + "|{tf}", mm,
+                          "trend" if a["kind"] in TREND_KINDS else "mood"))
         if g == "Crypto" and fng:
             cur = fng[-1]
             items.append(("Crypto Fear & Greed (alternative.me)", url("crypto-fear-greed-index/"), None,
-                          {"daily": {"score": cur["v"], "label": cur["c"], "hist": [(r["d"], r["v"]) for r in fng]}}))
+                          {"daily": {"score": cur["v"], "label": cur["c"], "hist": [(r["d"], r["v"]) for r in fng]}}, "fng"))
         if items:
             groups.append((g, items))
     if not groups:
@@ -1324,14 +1383,17 @@ def mood_hero(moods, fng):
                    for tf, lab in MB_COLS)
     panes = ""
     for tf, lab in MB_COLS:
-        cards = ""
+        cards, ents = "", []
         for title, items in groups:
             cards += f'<h3 class="mgh">{esc(title)}</h3>'
-            for name, href, kt, mm in items:
+            for name, href, kt, mm, kind in items:
                 if kt is None and tf not in mm:
                     continue
-                cards += mood_card_tile(name, href or url(""), kt.replace("{tf}", tf) if kt else None, mm.get(tf))
+                if mm.get(tf):
+                    ents.append((name, href or url(""), title, kind, mm[tf]["score"]))
+                cards += mood_card_tile(name, href or url(""), kt.replace("{tf}", tf) if kt else None, mm.get(tf), kind, title)
         panes += (f'<div class="mf" data-tf="{tf}"{"" if tf == "daily" else " hidden"}>'
+                  f'<div class="gsum">{gsum_html(ents)}</div>'
                   f'<p class="mut">{esc(MF_NOTE[tf])}</p><div class="mgrid">{cards}</div></div>')
     js = ("<script>(function(){var t=document.querySelectorAll('.mtab'),p=document.querySelectorAll('.mf');"
           "function show(k){t.forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-tf')===k?'true':'false');});"
@@ -1339,7 +1401,7 @@ def mood_hero(moods, fng):
           "t.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-tf'));});});"
           "var k='daily';try{k=localStorage.getItem('mf')||k;}catch(e){}"
           "if(!document.querySelector('.mf[data-tf=\"'+k+'\"]'))k='daily';if(k!=='daily')show(k);})();</script>")
-    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}'
+    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}<script>{GSUM_JS}</script>'
             '<p class="mut">Score 0 to 100. Red is fear or weak, green is greed or strong. The line graph shows the recent history of the score. '
             'Scores update live; the Fear and Greed card is a separate published index. Our own estimate, not advice; '
             'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
@@ -2510,8 +2572,8 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
                          f'<td><a href="{url(send_slug(c) + "/")}">Send from {esc(c["country"])}</a></td></tr>')
         fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
-    body = f"""<h1 class="hm">Market mood across all markets</h1>
-{hero}{movers_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{fxs}{cta("currency", "Sending money to India?")}
+    body = f"""<h1 class="hm">Global Market Mood Index</h1>
+{hero}{movers_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
     tag = CONFIG.get("tagline") or "Market mood for India, crypto, global markets, commodities and currencies"
     return page(f"{SITE}: {tag}", tag + ".",
