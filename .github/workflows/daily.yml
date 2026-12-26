@@ -30,4 +30,10 @@ jobs:
           git config user.email "rate-bot@users.noreply.github.com"
           git add -A
           git diff --cached --quiet || git commit -m "Daily update $(date -u +%F)"
-          git push
+          for i in 1 2 3 4 5; do
+            git push -q && exit 0
+            echo "push rejected (the live refresh pushed first); merging and retrying ($i)"
+            git pull --rebase -X theirs -q || git rebase --abort || true
+            sleep 5
+          done
+          exit 1
