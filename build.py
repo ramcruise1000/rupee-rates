@@ -1992,7 +1992,84 @@ def rs(x):
     return float(f"{x:.7g}")
 
 
-def fetch_ohlc(sym, base):
+# ---- every other coin: Hyperliquid's public candle data (free, no key). Yahoo has no usable id for many newer coins (ZEC, HYPE, ENA, MEME ...)
+HL_INFO = "https://api.hyperliquid.xyz/info"
+HL_IV = {"m15": ("15m", 5), "h1": ("1h", 30), "d1": ("1d", 365), "mo": ("1M", 1825)}   # interval, days of history
+_HL = {"coins": None}
+
+
+def hl_post(body, tries=3):
+    err = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(HL_INFO, method="POST", data=json.dumps(body).encode(),
+                                         headers={**YUA, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception as e:
+            err = e
+            time.sleep(4 * (i + 1))
+    raise err
+
+
+def hl_universe(refresh=False):
+    """Coins (not already tracked via Yahoo) that trade on Hyperliquid, biggest 24h volume first. Cached in data/ so live runs need no extra call."""
+    n = mvc().get("hyperliquid_coins", 80)
+    if n <= 0:
+        return []
+    if _HL["coins"] is not None and not refresh:
+        return _HL["coins"]
+    path = os.path.join(DATA, "hl_universe.json")
+    coins = None
+    if FIX:
+        coins = (fixture("hl_universe.json") or {}).get("coins")
+    elif not refresh and os.path.exists(path):
+        coins = json.load(open(path, encoding="utf-8")).get("coins")
+    else:
+        try:
+            d = hl_post({"type": "metaAndAssetCtxs"})
+            uni, ctx = d[0]["universe"], d[1]
+            rows = [(u["name"], float(c.get("dayNtlVlm") or 0)) for u, c in zip(uni, ctx) if not u.get("isDelisted")]
+            rows.sort(key=lambda x: -x[1])
+            coins = [nm for nm, _ in rows]
+            os.makedirs(DATA, exist_ok=True)
+            json.dump({"coins": coins}, open(path, "w", encoding="utf-8"))
+        except Exception as e:
+            print("[hyperliquid] coin list failed:", e, file=sys.stderr)
+            if os.path.exists(path):
+                coins = json.load(open(path, encoding="utf-8")).get("coins")
+    have = {c.upper() for c in (mvc().get("crypto_history") or DEFAULT_CRYPTO_HIST)} | {"BTC", "ETH"} | set(STABLES)
+    out = [c for c in (coins or []) if c.upper() not in have and c.isalnum() and not (c[0] == "k" and c[1:2].isupper())]
+    _HL["coins"] = out[:n]
+    return _HL["coins"]
+
+
+def fetch_hl_ohlc(coin, base):
+    """Same shape as fetch_ohlc, from Hyperliquid candles."""
+    if FIX:
+        fx = fixture("stocks.json") or {}
+        d = fx.get(f"{coin}-USD|{base}")
+        if not d:
+            raise RuntimeError("no fixture for " + coin)
+        res = d["chart"]["result"][0]
+        q = res["indicators"]["quote"][0]
+        rows = [(res["timestamp"][i], q["close"][i], q["high"][i], q["low"][i], q["volume"][i] or 0) for i in range(len(res["timestamp"])) if q["close"][i] is not None]
+    else:
+        time.sleep(1.1)   # stay well inside the public rate limit
+        iv, days = HL_IV[base]
+        end = int(time.time() * 1000)
+        d = hl_post({"type": "candleSnapshot", "req": {"coin": coin, "interval": iv, "startTime": end - days * 86400000, "endTime": end}})
+        rows = [(int(x["t"]) // 1000, float(x["c"]), float(x["h"]), float(x["l"]), float(x.get("v") or 0)) for x in d]
+    if len(rows) < 30:
+        raise RuntimeError("too few bars for " + coin)
+    k = MV_FETCH[base][2]
+    rows = rows[-k:]
+    return {"c": [rs(r[1]) for r in rows], "h": [rs(r[2]) for r in rows], "l": [rs(r[3]) for r in rows], "v": [r[4] for r in rows], "t": rows[-1][0]}
+
+
+def fetch_ohlc(sym, base, hl=None):
+    if hl:
+        return fetch_hl_ohlc(hl, base)
     if FIX:
         fx = fixture("stocks.json") or {}
         d = fx.get(f"{sym}|{base}") or fx.get(sym)
@@ -2198,6 +2275,8 @@ def mv_assets(markets):
     names = {c["symbol"]: c["name"] for c in CRYPTO_ALL}
     for s in (cfg.get("crypto_history") or DEFAULT_CRYPTO_HIST):
         out.append({"key": s, "name": names.get(s, s), "sym": s, "g": "Crypto", "cur": "$", "kind": "ohlc", "ysym": ycy(s), "mkt": "crypto"})
+    for s in hl_universe():
+        out.append({"key": s, "name": names.get(s, s), "sym": s, "g": "Crypto", "cur": "$", "kind": "ohlc", "ysym": s, "hl": s, "mkt": "crypto"})
     for a in (global_assets() if global_on() else []):
         cr = a.get("group") == "Crypto"
         out.append({"key": a["slug"], "name": a["name"], "sym": a["symbol"].replace("-USD", "") if cr else a["slug"], "g": "Crypto" if cr else "Global",
@@ -2221,7 +2300,7 @@ def mv_refresh(a, markets, which, now):
     if a["kind"] == "ohlc":
         for base in (("m15", "h1") if which == "intra" else ("m15", "h1", "d1", "mo")):
             try:
-                D[base] = fetch_ohlc(a["ysym"], base)
+                D[base] = fetch_ohlc(a["ysym"], base, a.get("hl"))
                 ok = True
             except Exception as e:
                 print(f"[movers] {a['ysym']} {base}: {e}", file=sys.stderr)
@@ -2313,6 +2392,7 @@ def collect_movers(markets):
         return
     load_calibration()
     load_eventstudy()
+    hl_universe(refresh=True)
     mv_load()
     now = datetime.now(timezone.utc)
     assets = mv_assets(markets)

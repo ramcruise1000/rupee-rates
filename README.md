@@ -66,3 +66,10 @@ The back-test also asks the reverse question. For every bar in the history it re
 
 First precursor run (real crypto, Dec 2026): "a big move in the last 3 bars" (volatility clustering) is the strongest signal everywhere, but it only restates the Momentum list, so it is reported and never listed. What remains after removing it: volume building before a move (about 1.4x to 2x as likely on 1 hour, 4 hours and 1 day), a strong downtrend on 4 hours (1.4x, leans down), and combinations of these. Squeeze and quiet-spell conditions did not stand out on real data.
 Movers lists: one table per list; the page script applies the asset-type filter, shows the first 8 matching rows and counts the rest, and shows "Nothing meets the test right now" when nothing matches.
+
+## Every other coin (Hyperliquid candles)
+
+Coins that Yahoo has no usable id for (ZEC, HYPE, ENA, MEME and many more) are read from Hyperliquid's public candle data (free, no key).
+The 80 biggest by 24-hour volume that are not already tracked are added to Movers and to the fear/greed lists.
+Set `"movers": {"hyperliquid_coins": 0}` in `config.json` to switch this off, or a different number to change the count.
+The full build takes a few minutes longer because requests are spaced out to respect the public rate limit.
