@@ -106,7 +106,15 @@ def fmt_rate(v):
 
 
 def fmt_usd(v):
-    return f"{v:,.2f}" if v >= 1 else f"{v:.6f}".rstrip("0").rstrip(".")
+    if v >= 1:
+        return f"{v:,.2f}"
+    if v <= 0:
+        return "0"
+    if v < 0.01:  # tiny coins: keep 4 significant figures, never round to a single digit
+        import math
+        d = min(12, 3 - int(math.floor(math.log10(v))))
+        return f"{v:.{d}f}".rstrip("0").rstrip(".")
+    return f"{v:.6f}".rstrip("0").rstrip(".")
 
 
 def fmt_inr(v):
