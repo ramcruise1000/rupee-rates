@@ -3677,6 +3677,11 @@ def main():
         print("no data from any module; refusing to publish an empty site", file=sys.stderr)
         sys.exit(1)
 
+    keep_live = {}
+    for rel in ("movers/fo_live.json",):   # files only the live refresh writes: carry them across the rebuild so the commit does not delete them
+        fp = os.path.join(OUT, rel)
+        if os.path.exists(fp):
+            keep_live[rel] = open(fp, "rb").read()
     prev_live = None
     try:
         prev_live = json.load(open(os.path.join(OUT, "live.json"), encoding="utf-8"))
@@ -3685,6 +3690,9 @@ def main():
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
     os.makedirs(OUT)
+    for rel, data in keep_live.items():
+        os.makedirs(os.path.dirname(os.path.join(OUT, rel)), exist_ok=True)
+        open(os.path.join(OUT, rel), "wb").write(data)
     open(os.path.join(OUT, ".nojekyll"), "w").close()
     if CONFIG.get("custom_domain"):
         open(os.path.join(OUT, "CNAME"), "w").write(CONFIG["custom_domain"].strip() + "\n")
