@@ -73,3 +73,9 @@ Coins that Yahoo has no usable id for (ZEC, HYPE, ENA, MEME and many more) are r
 The 80 biggest by 24-hour volume that are not already tracked are added to Movers and to the fear/greed lists.
 Set `"movers": {"hyperliquid_coins": 0}` in `config.json` to switch this off, or a different number to change the count.
 The full build takes a few minutes longer because requests are spaced out to respect the public rate limit.
+
+## India F&O filter
+
+Movers has an "India F&O" chip: the cash price of about 150 stocks and index proxies that have futures and options on NSE (the underlying of those contracts).
+Switch the extra names off with `"movers": {"india_fno": false}`. Contract-level data (futures and option premiums, open interest) is not available free,
+so it is not shown. The Source test workflow (`--probe`) now also checks whether NSE's end-of-day derivatives file can be read from GitHub's servers.

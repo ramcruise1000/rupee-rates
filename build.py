@@ -1442,6 +1442,26 @@ DEFAULT_INDIA_STOCKS = [("RELIANCE", "Reliance Industries"), ("TCS", "TCS"), ("H
     ("BPCL", "BPCL"), ("HINDALCO", "Hindalco"), ("APOLLOHOSP", "Apollo Hospitals"), ("BRITANNIA", "Britannia"),
     ("TRENT", "Trent"), ("SHRIRAMFIN", "Shriram Finance"), ("BEL", "Bharat Electronics"), ("ZOMATO", "Eternal (Zomato)"),
     ("VEDL", "Vedanta"), ("IRCTC", "IRCTC"), ("HAL", "Hindustan Aeronautics"), ("PNB", "Punjab National Bank")]
+
+# More stocks that have futures and options on NSE (the cash price of the underlying is the free signal), and index proxies.
+FNO_EXTRA = [("ABB", "ABB India"), ("ABCAPITAL", "Aditya Birla Capital"), ("ALKEM", "Alkem Labs"), ("AMBUJACEM", "Ambuja Cements"),
+    ("AUROPHARMA", "Aurobindo Pharma"), ("BANDHANBNK", "Bandhan Bank"), ("BANKBARODA", "Bank of Baroda"), ("BHEL", "BHEL"),
+    ("BIOCON", "Biocon"), ("BOSCHLTD", "Bosch"), ("CANBK", "Canara Bank"), ("CHOLAFIN", "Cholamandalam Finance"), ("COLPAL", "Colgate-Palmolive India"),
+    ("CONCOR", "Container Corp"), ("CUMMINSIND", "Cummins India"), ("DABUR", "Dabur"), ("DALBHARAT", "Dalmia Bharat"), ("DIVISLAB", "Divi's Labs"),
+    ("DLF", "DLF"), ("ESCORTS", "Escorts Kubota"), ("EXIDEIND", "Exide Industries"), ("FEDERALBNK", "Federal Bank"), ("GAIL", "GAIL"),
+    ("GLENMARK", "Glenmark"), ("GODREJCP", "Godrej Consumer"), ("GODREJPROP", "Godrej Properties"), ("HAVELLS", "Havells"), ("HDFCLIFE", "HDFC Life"),
+    ("ICICIGI", "ICICI Lombard"), ("ICICIPRULI", "ICICI Prudential Life"), ("IDFCFIRSTB", "IDFC First Bank"), ("IGL", "Indraprastha Gas"),
+    ("INDHOTEL", "Indian Hotels"), ("INDIGO", "InterGlobe Aviation (IndiGo)"), ("IOC", "Indian Oil"), ("IRFC", "IRFC"), ("JINDALSTEL", "Jindal Steel"),
+    ("JUBLFOOD", "Jubilant FoodWorks"), ("LICHSGFIN", "LIC Housing Finance"), ("LUPIN", "Lupin"), ("MARICO", "Marico"), ("MFSL", "Max Financial"),
+    ("MUTHOOTFIN", "Muthoot Finance"), ("NMDC", "NMDC"), ("OBEROIRLTY", "Oberoi Realty"), ("OFSS", "Oracle Financial Services"), ("PAGEIND", "Page Industries"),
+    ("PERSISTENT", "Persistent Systems"), ("PETRONET", "Petronet LNG"), ("PFC", "Power Finance Corp"), ("PIDILITIND", "Pidilite"), ("PIIND", "PI Industries"),
+    ("POLYCAB", "Polycab"), ("RECLTD", "REC"), ("SAIL", "SAIL"), ("SBICARD", "SBI Cards"), ("SBILIFE", "SBI Life"), ("SIEMENS", "Siemens"),
+    ("SRF", "SRF"), ("TATACHEM", "Tata Chemicals"), ("TATACONSUM", "Tata Consumer"), ("TATAPOWER", "Tata Power"), ("TORNTPHARM", "Torrent Pharma"),
+    ("TVSMOTOR", "TVS Motor"), ("UPL", "UPL"), ("VOLTAS", "Voltas"), ("YESBANK", "Yes Bank"), ("BAJAJ-AUTO", "Bajaj Auto"), ("ASHOKLEY", "Ashok Leyland"),
+    ("BHARATFORG", "Bharat Forge"), ("MPHASIS", "Mphasis"), ("COFORGE", "Coforge"), ("LTIM", "LTIMindtree"), ("NAUKRI", "Info Edge (Naukri)"),
+    ("DIXON", "Dixon Technologies"), ("ANGELONE", "Angel One"), ("TATAELXSI", "Tata Elxsi"), ("AUBANK", "AU Small Finance Bank"), ("LAURUSLABS", "Laurus Labs")]
+FNO_INDEX = [("^CNXIT", "Nifty IT"), ("^CNXAUTO", "Nifty Auto"), ("^CNXPHARMA", "Nifty Pharma"), ("^CNXMETAL", "Nifty Metal"),
+             ("^CNXFMCG", "Nifty FMCG"), ("^CNXENERGY", "Nifty Energy"), ("NIFTY_FIN_SERVICE.NS", "Nifty Financial Services"), ("^NSMIDCP", "Nifty Next 50")]
 DEFAULT_US_STOCKS = [("AAPL", "Apple"), ("MSFT", "Microsoft"), ("NVDA", "Nvidia"), ("GOOGL", "Alphabet"), ("AMZN", "Amazon"),
     ("META", "Meta"), ("TSLA", "Tesla"), ("AVGO", "Broadcom"), ("JPM", "JPMorgan Chase"), ("V", "Visa"), ("MA", "Mastercard"),
     ("UNH", "UnitedHealth"), ("XOM", "Exxon Mobil"), ("LLY", "Eli Lilly"), ("WMT", "Walmart"), ("COST", "Costco"),
@@ -1906,7 +1926,7 @@ def mv_pre_row(x):
     lean = rule.get("lean", 0)
     lt = {1: "Leans up", -1: "Leans down", 0: "Direction unclear"}[lean]
     why = "; ".join(PC_TXT[c] for c in rule["conds"])
-    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
             f'<td>{lt}<div class="mut">{esc(why)}. A big move followed {rule["p"]}% of the time on recent data, against {rule["base"]}% normally (n={rule["n"]}).</div></td>'
             f'<td class="n">&plusmn;{a:.1f}%</td></tr>')
 
@@ -1943,7 +1963,7 @@ def mv_ev_row(x):
     lo, hi = (a * 0.5, a) if up else (-a, -a * 0.5)
     dp = 2 if a < 1 else 1
     move = "up" if r["ev"][0] > 0 else "down"
-    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
             f'<td>{"Carry on" if rule["sign"] > 0 else "Reverse"}, {"up" if up else "down"}'
             f'<div class="mut">Big move {move} ({r["ret1"]:+.1f}%), {esc(EV_TXT[rule["cond"]])}. Recent test: right {rule["hit"]}% of {rule["n_test"]}</div></td>'
             f'<td class="n"><span class="{"up" if up else "down"}">{lo:+.{dp}f}% to {hi:+.{dp}f}%</span></td></tr>')
@@ -2268,8 +2288,15 @@ def mv_stats(s, use_vol=True, intra=False, hl=True, W=None, ev_back=0, f="1d"):
 def mv_assets(markets):
     cfg = mvc()
     out = []
-    for s, nm in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS):
-        out.append({"key": s, "name": nm, "sym": s, "g": "India", "cur": "\u20b9", "kind": "ohlc", "ysym": s if "." in s else s + ".NS", "mkt": "india"})
+    seen = set()
+    for s, nm in (cfg.get("india_stocks") or DEFAULT_INDIA_STOCKS) + (FNO_EXTRA if cfg.get("india_fno", True) else []):
+        if s in seen:
+            continue
+        seen.add(s)
+        out.append({"key": s, "name": nm, "sym": s, "g": "India", "cur": "\u20b9", "kind": "ohlc", "ysym": s if "." in s else s + ".NS", "mkt": "india", "fo": True})
+    if cfg.get("india_fno", True):
+        for s, nm in FNO_INDEX:
+            out.append({"key": s, "name": nm, "sym": s, "g": "India", "cur": "", "kind": "series", "ysym": s, "slug": None, "mkt": "india", "fo": True})
     for s, nm in (cfg.get("us_stocks") or DEFAULT_US_STOCKS):
         out.append({"key": s, "name": nm, "sym": s, "g": "US", "cur": "$", "kind": "ohlc", "ysym": s, "mkt": "us"})
     names = {c["symbol"]: c["name"] for c in CRYPTO_ALL}
@@ -2284,7 +2311,7 @@ def mv_assets(markets):
     for s in CONFIG["indian_symbols"]:
         if s["slug"] != "india-vix":
             out.append({"key": s["slug"], "name": s["name"], "sym": s["slug"], "g": "India", "cur": "", "kind": "series", "ysym": s["symbol"],
-                        "slug": s["slug"], "mkt": "india"})
+                        "slug": s["slug"], "mkt": "india", "fo": s["slug"] in ("nifty-50", "bank-nifty")})
     return out
 
 
@@ -2315,7 +2342,7 @@ def mv_refresh(a, markets, which, now):
                     D[tf] = markets[a["key"]]["pts"]; ok = True
                     continue
                 try:
-                    D[tf] = fetch_g(a["ysym"], a["slug"], tf)
+                    D[tf] = fetch_g(a["ysym"], a.get("slug") or a["key"], tf)
                     ok = True
                 except Exception as e:
                     print(f"[movers] {a['ysym']} {tf}: {e}", file=sys.stderr)
@@ -2330,7 +2357,7 @@ def mv_refresh(a, markets, which, now):
         except Exception as e:
             print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
             continue
-        r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), t=int(S.get("t") or now.timestamp()))
+        r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), fo=a.get("fo"), t=int(S.get("t") or now.timestamp()))
         if a["g"] == "Crypto" and a["sym"].upper() not in ("BTC", "ETH") and f in COIN_TF:
             try:   # our own fear/greed score for this coin on this time frame (same method as the market cards)
                 m = mood_g(S["c"], COIN_TF[f])
@@ -2362,7 +2389,7 @@ def mv_load():
                 a = meta.get(k)
                 if a:
                     r = dict(zip(MV_KEYS, vals))
-                    r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=k, slug=a.get("slug"))
+                    r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=k, slug=a.get("slug"), fo=a.get("fo"))
                     ROWS[f][k] = r
 
 
@@ -2477,6 +2504,10 @@ def mv_lists(f):
     return sorted(mom.values(), key=lambda r: -r["rank"]), sorted(pot, key=lambda r: -abs(r["score"]))
 
 
+def mv_g(r):
+    return r["g"] + (" FO" if r.get("fo") else "")
+
+
 def mv_price(r):
     if r["cur"] == "\u20b9":
         return "\u20b9" + indian(r["price"])
@@ -2546,7 +2577,7 @@ def mv_study(r):
 
 def mv_mom_row(r):
     vol = f'{r["volr"]:.1f}x' if r["volr"] else "n/a"
-    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div>{mv_study(r)}</td>'
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div>{mv_study(r)}</td>'
             f'<td class="n">{mv_price(r)}</td><td class="n">{pct_html(r["chg"])}</td><td class="n">{vol}</td></tr>')
 
 
@@ -2557,7 +2588,7 @@ def mv_pot_row(r):
     strength = "Strong" if abs(r["score"]) >= 2.0 else "Moderate" if abs(r["score"]) >= 1.4 else "Mild"
     dp = 2 if a < 1 else 1
     lab = MV_PAT.get(r.get("pat") or "none", MV_PAT["none"])[0]
-    return (f'<tr data-g="{esc(r["g"])}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
             f'<td>{strength} {"up" if up else "down"}<div class="mut">{esc(lab)}<br>{r["agree"]} of 5 signals</div></td>'
             f'<td class="n"><span class="{"up" if up else "down"}">{lo:+.{dp}f}% to {hi:+.{dp}f}%</span></td></tr>')
 
@@ -2633,7 +2664,7 @@ def write_movers_fragments(frames=None):
 def mv_js():
     return """<script>(function(){var s=document.getElementById('mv');if(!s)return;var body=document.getElementById('mv-body'),tabs=s.querySelectorAll('.tabs button'),chips=s.querySelectorAll('.chips button');
 var cur='1d',grp='all',base=s.getAttribute('data-base'),N=%d;
-function render(){body.querySelectorAll('.lst').forEach(function(l){var rows=[].slice.call(l.querySelectorAll('tbody tr[data-g]')),open=l.getAttribute('data-open')==='1',vis=rows.filter(function(r){return grp==='all'||r.getAttribute('data-g')===grp}),k=0;
+function render(){body.querySelectorAll('.lst').forEach(function(l){var rows=[].slice.call(l.querySelectorAll('tbody tr[data-g]')),open=l.getAttribute('data-open')==='1',vis=rows.filter(function(r){return grp==='all'||(' '+r.getAttribute('data-g')+' ').indexOf(' '+grp+' ')>=0}),k=0;
 rows.forEach(function(r){var m=vis.indexOf(r)>=0;if(m)k++;r.hidden=!(m&&(open||k<=N))});
 var t=l.querySelector('table'),e=l.querySelector('.empty'),b=l.querySelector('.more');if(t)t.hidden=vis.length===0;if(e)e.hidden=vis.length>0;
 if(b){if(vis.length>N){b.hidden=false;b.textContent=open?'Show fewer':'Show all '+vis.length}else b.hidden=true}})}
@@ -2641,7 +2672,7 @@ body.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.cl
 function load(f){cur=f;tabs.forEach(function(b){b.className=b.getAttribute('data-f')===f?'on':''});
 fetch(base+'movers/'+f+'.html?v='+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(cur===f){var o=[].map.call(body.querySelectorAll('.st[open]'),function(){return 0});body.innerHTML=h;render()}}).catch(function(){})}
 tabs.forEach(function(b){b.onclick=function(){load(b.getAttribute('data-f'))}});
-chips.forEach(function(b){b.onclick=function(){grp=b.getAttribute('data-g');chips.forEach(function(x){x.className=x===b?'on':''});render()}});
+var fn=s.querySelector('.fnote');chips.forEach(function(b){b.onclick=function(){grp=b.getAttribute('data-g');chips.forEach(function(x){x.className=x===b?'on':''});if(fn)fn.hidden=grp!=='FO';render()}});
 render();setInterval(function(){if(!document.hidden)load(cur)},60000);})();</script>""" % MV_PAGE_N
 
 
@@ -2651,10 +2682,12 @@ def movers_html():
     cfg = mvc()
     tabs = "".join(f'<button data-f="{f}"{" class=on" if f == "1d" else ""}>{lab}</button>' for f, lab, _ in MV_FRAMES)
     groups = ["India", "US", "Crypto", "Global"]
-    chips = '<button class="on" data-g="all">All</button>' + "".join(f'<button data-g="{g}">{g}</button>' for g in groups)
+    chips = '<button class="on" data-g="all">All</button>' + "".join(f'<button data-g="{g}">{g}</button>' for g in groups[:1]) + \
+        '<button data-g="FO">India F&amp;O</button>' + "".join(f'<button data-g="{g}">{g}</button>' for g in groups[1:])
     return f"""<section id="mv" data-base="{esc(url(''))}"><h2>Movers and setups</h2>
 <p class="mut">{MV["n"]} stocks, coins, indices and commodities scanned from price and volume data. Pick a time frame; the short ones refresh with the live prices.</p>
 <div class="tabs">{tabs}</div><div class="chips">{chips}</div>
+<p class="mut fnote" hidden>India F&amp;O shows the cash-market price of every stock and index that has futures and options on NSE, so a big move here is a big move in the underlying of those contracts. Prices of the individual futures and option contracts (premiums, open interest) are not available from free sources, so they are not shown.</p>
 <div id="mv-body">{mv_panel("1d")}</div>
 <p class="note"><strong>Disclaimer:</strong> these lists are based only on past price and volume data. They are statistical screens, not predictions, recommendations or advice, and they do not guarantee any result. Markets can move against any pattern. Do your own research and speak to a registered adviser before you trade.</p>
 <details><summary>How these lists are calculated</summary>
@@ -2962,6 +2995,34 @@ def derived_fx(slug):
     return last, prev, ts
 
 
+def probe_nse():
+    """Can this machine read NSE's free end-of-day futures and options file? (Tells us whether open-interest data is possible.)"""
+    out = []
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+          "Accept": "*/*", "Referer": "https://www.nseindia.com/"}
+    day = datetime.now(timezone.utc) + IST
+    tried = 0
+    while tried < 6:
+        day -= timedelta(days=1)
+        if day.weekday() >= 5:
+            continue
+        tried += 1
+        u = f"https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{day:%Y%m%d}_F_0000.csv.zip"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=ua), timeout=25) as r:
+                n = len(r.read())
+            out.append((f"F&O end-of-day file {day:%d %b}", f"OK ({n:,} bytes)"))
+            break
+        except Exception as e:
+            out.append((f"F&O end-of-day file {day:%d %b}", f"FAIL ({str(e)[:50]})"))
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY", headers=ua), timeout=25) as r:
+            out.append(("NSE option chain (live)", f"OK ({len(r.read()):,} bytes)"))
+    except Exception as e:
+        out.append(("NSE option chain (live)", f"FAIL ({str(e)[:50]})"))
+    return out
+
+
 def run_probe():
     """Manual test of every source from this machine. Prints a table and writes it to the Actions summary."""
     lines = ["| Market | Yahoo | CNBC |", "| --- | --- | --- |"]
@@ -2988,6 +3049,10 @@ def run_probe():
             cc = "no symbol" if not CNBC_MAP.get(slug) else f"FAIL ({cn_err[:40] or 'no candidate symbol returned'})"
         lines.append(f"| {name} | {y} | {cc} |")
         print(f"{name:32s} yahoo={y:28s} cnbc={cc}")
+    nse = probe_nse()
+    lines += ["", "| NSE derivatives data | Result |", "| --- | --- |"] + [f"| {a} | {b} |" for a, b in nse]
+    for a, b in nse:
+        print(f"{a:40s} {b}")
     summary = f"Yahoo worked for {ok_y}/{len(items)}; CNBC worked for {ok_c}/{len(items)}."
     print(summary)
     sp = os.environ.get("GITHUB_STEP_SUMMARY")
