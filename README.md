@@ -86,3 +86,6 @@ so it is not shown. The Source test workflow (`--probe`) now also checks whether
 long unwinding), index PCR with the highest call and put open-interest strikes, the option contracts that moved most, and the biggest open-interest additions.
 If a file cannot be read it uses the last saved copy in `data/fo_eod.json`. Switch off with `"movers": {"india_fo_contracts": false}`.
 The "Test data sources" workflow prints the file's column names and tests NSE's live option data, which is usually refused from cloud servers.
+
+Live index options: during Indian market hours the live refresh also reads NSE's option chain for Nifty, Bank Nifty, Fin Nifty and Midcap Nifty (needs a browser-like session;
+the Test data sources workflow shows whether GitHub's servers are allowed). It writes `docs/movers/fo_live.json`; the page shows "Live index options" only while that file is fresh.

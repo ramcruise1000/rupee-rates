@@ -3147,6 +3147,133 @@ def fo_collect():
             FO.update(json.load(open(FO_FILE, encoding="utf-8")))
 
 
+# ---- live index options from NSE's option chain (needs a browser-like session; may be refused from some cloud servers) ----
+FO_LIVE_IDX = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY")
+
+
+def nse_open():
+    import http.cookiejar
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    op.addheaders = list(FO_UA.items())
+    op.open("https://www.nseindia.com/option-chain", timeout=25).read()
+    return op
+
+
+def nse_get(op, path):
+    with op.open("https://www.nseindia.com" + path, timeout=25) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def nse_chain(op, sym):
+    """Raw option chain for the nearest expiry. Tries the current endpoint, then the older one."""
+    try:
+        info = nse_get(op, f"/api/option-chain-contract-info?symbol={sym}")
+        exp = (info.get("expiryDates") or [None])[0]
+        if exp:
+            return nse_get(op, f"/api/option-chain-v3?type=Indices&symbol={sym}&expiry={urllib.parse.quote(exp)}")
+    except Exception as e:
+        print(f"[live options] {sym} v3: {str(e)[:60]}", file=sys.stderr)
+    return nse_get(op, f"/api/option-chain-indices?symbol={sym}")
+
+
+def nse_chain_parse(j, sym):
+    """Summary of one chain: PCR, call wall, put floor, at-the-money straddle, and the contracts that moved most."""
+    rec = j.get("records") or j
+    data = rec.get("data") or []
+    under = float(rec.get("underlyingValue") or 0)
+    def xkey(x):
+        try:
+            return datetime.strptime(x, "%d-%b-%Y")
+        except ValueError:
+            return datetime.max
+    exps = sorted({str(d.get("expiryDate") or d.get("expiryDates") or "") for d in data}, key=xkey)
+    first = exps[0] if exps else ""
+    ce_oi = pe_oi = 0.0
+    best_ce = best_pe = None
+    atm = None
+    con = []
+    for d in data:
+        xp = str(d.get("expiryDate") or d.get("expiryDates") or "")
+        if first and xp != first:
+            continue
+        k = float(d.get("strikePrice") or 0)
+        for side in ("CE", "PE"):
+            c = d.get(side)
+            if not c:
+                continue
+            oi = float(c.get("openInterest") or 0)
+            if side == "CE":
+                ce_oi += oi
+                if not best_ce or oi > best_ce[1]:
+                    best_ce = (k, oi)
+            else:
+                pe_oi += oi
+                if not best_pe or oi > best_pe[1]:
+                    best_pe = (k, oi)
+            last = float(c.get("lastPrice") or 0)
+            ch = float(c.get("pchange") if c.get("pchange") is not None else c.get("pChange") or 0)
+            vol = float(c.get("totalTradedVolume") or 0)
+            doi = float(c.get("pchangeinOpenInterest") if c.get("pchangeinOpenInterest") is not None else c.get("pchangeinOI") or 0)
+            if last >= 3 and vol >= 1000:
+                con.append({"n": f"{sym} {xp[:6]} {k:g} {side}", "c": last, "a": round(ch, 1), "v": vol, "b": round(doi, 1), "oi": oi})
+        if under and (atm is None or abs(k - under) < abs(atm["k"] - under)):
+            atm = {"k": k, "ce": float((d.get("CE") or {}).get("lastPrice") or 0), "pe": float((d.get("PE") or {}).get("lastPrice") or 0)}
+    if not ce_oi or not best_ce or not best_pe:
+        raise RuntimeError("no option data in the response")
+    return ({"n": sym, "x": first, "u": under, "pcr": round(pe_oi / ce_oi, 2), "res": best_ce[0], "sup": best_pe[0],
+             "atm": atm["k"] if atm else None, "str": round(atm["ce"] + atm["pe"], 1) if atm else None},
+            con, rec.get("timestamp") or "")
+
+
+def run_live_fo(now):
+    """Live run, India market hours only: index option chains -> docs/movers/fo_live.json."""
+    if not mvc().get("india_fo_contracts", True) or not (market_open(now) or os.environ.get("REMIT_FORCE_OPEN")):
+        return
+    idx, con, stamp = [], [], ""
+    try:
+        if FIX:
+            fx = fixture("fo_live.json")
+            parsed = [nse_chain_parse(fx, "NIFTY")]
+        else:
+            op = nse_open()
+            parsed = []
+            for sym in FO_LIVE_IDX:
+                try:
+                    time.sleep(1.5)
+                    parsed.append(nse_chain_parse(nse_chain(op, sym), sym))
+                except Exception as e:
+                    print(f"[live options] {sym} failed: {str(e)[:80]}", file=sys.stderr)
+        for s, c, t in parsed:
+            idx.append(s)
+            con += c
+            stamp = stamp or t
+    except Exception as e:
+        print("[live options] unavailable:", str(e)[:100], file=sys.stderr)
+    if not idx:
+        return
+    out = {"asof": stamp, "t": int(now.timestamp()), "idx": idx,
+           "gain": sorted(con, key=lambda r: -r["a"])[:10], "lose": sorted(con, key=lambda r: r["a"])[:10],
+           "oi": sorted([r for r in con if r["oi"] >= 50000], key=lambda r: -r["b"])[:10]}
+    os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
+    json.dump(out, open(os.path.join(OUT, "movers", "fo_live.json"), "w"), separators=(",", ":"))
+    print(f"live options: {len(idx)} indices, {len(con)} liquid contracts")
+
+
+FO_LIVE_JS = r"""<script>(function(){var b=document.getElementById('fo-live');if(!b)return;
+function E(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function P(x){return '<span class="'+(x>=0?'up':'down')+'">'+(x>=0?'+':'')+x.toFixed(1)+'%</span>';}
+function T(h,r){return r.length?'<table><thead><tr>'+h+'</tr></thead><tbody>'+r.join('')+'</tbody></table>':'<p class="mut">Nothing meets the test.</p>';}
+function ld(){fetch('__U__?v='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+ if(!d||(Date.now()/1000-d.t)>2700){b.hidden=true;return;}b.hidden=false;
+ var mv=function(a){return T('<th>Option</th><th>Price</th><th>Change</th><th>Volume</th>',a.map(function(i){return '<tr><td>'+E(i.n)+'</td><td>'+i.c.toFixed(2)+'</td><td>'+P(i.a)+'</td><td>'+Math.round(i.v).toLocaleString('en-IN')+'</td></tr>';}));};
+ b.innerHTML='<h3>Live index options</h3><p class="mut">Updated '+E(d.asof||'')+' (NSE data, delayed). Nearest expiry of each index.</p>'+
+ T('<th>Index</th><th>Level</th><th>PCR</th><th>Call wall</th><th>Put floor</th><th>At-the-money straddle</th>',d.idx.map(function(i){return '<tr><td>'+E(i.n)+'<div class="mut">'+E(i.x)+'</div></td><td>'+Math.round(i.u).toLocaleString('en-IN')+'</td><td>'+i.pcr.toFixed(2)+'</td><td>'+Math.round(i.res).toLocaleString('en-IN')+'</td><td>'+Math.round(i.sup).toLocaleString('en-IN')+'</td><td>'+(i.str?i.str.toFixed(0)+' at '+Math.round(i.atm):'')+'</td></tr>';}))+
+ '<h4>Biggest option gains today</h4>'+mv(d.gain)+'<h4>Biggest option falls today</h4>'+mv(d.lose);
+}).catch(function(){b.hidden=true;});}
+ld();setInterval(function(){if(!document.hidden)ld();},60000);})();</script>"""
+
+
+
 def fo_dm(x):
     try:
         return datetime.strptime(x, "%Y-%m-%d").strftime("%d %b")
@@ -3155,8 +3282,12 @@ def fo_dm(x):
 
 
 def fo_html():
-    if not FO or not (any(FO["fut"].values()) or FO.get("gain") or FO.get("idx")):
+    if not mvc().get("india_fo_contracts", True):
         return ""
+    live = '<div id="fo-live" class="mvc" hidden></div>' + FO_LIVE_JS.replace("__U__", url("movers/fo_live.json"))
+    if not FO or not (any(FO["fut"].values()) or FO.get("gain") or FO.get("idx")):
+        return f'<section id="fo"><h2>India futures and options</h2>{live}</section>'
+
     try:
         when = datetime.strptime(FO["asof"], "%Y-%m-%d").strftime("%d %b %Y")
     except ValueError:
@@ -3181,7 +3312,7 @@ def fo_html():
              [f'<tr><td>{esc(i["n"])}</td><td>{i["c"]:,.2f}</td><td>{pct(i["b"])}</td><td>{i["oi"]:,.0f}</td></tr>' for i in FO["oi"]])
     return f"""<section id="fo"><h2>India futures and options</h2>
 <p class="mut">End-of-day data for {esc(when)} from the public {esc(FO.get("src", "NSE"))} derivatives file. Contract prices are not live; they update once a day after the market closes.</p>
-<div class="mvg"><div class="mvc"><h3>Futures: where positions are building</h3>
+{live}<div class="mvg"><div class="mvc"><h3>Futures: where positions are building</h3>
 <p class="mut">Price move together with the change in open interest (OI) in the nearest-expiry futures.</p>{fut}</div>
 <div class="mvc"><h3>Index options: levels and sentiment</h3>
 <p class="mut">PCR is put open interest divided by call open interest. The call wall and put floor are the strikes with the most open interest, often watched as resistance and support.</p>{idx}
@@ -3229,6 +3360,12 @@ def probe_nse():
         op.open("https://www.nseindia.com/option-chain", timeout=25).read()
         with op.open("https://www.nseindia.com/api/option-chain-contract-info?symbol=NIFTY", timeout=25) as r:
             out.append(("NSE live option data (with cookie)", f"OK ({len(r.read()):,} bytes)"))
+        try:
+            ch = nse_chain(op, "NIFTY")
+            sm, con, ts = nse_chain_parse(ch, "NIFTY")
+            out.append(("NSE live option chain NIFTY", f"OK: PCR {sm['pcr']}, call wall {sm['res']:g}, put floor {sm['sup']:g}, {len(con)} liquid contracts, time {ts}"))
+        except Exception as e2:
+            out.append(("NSE live option chain NIFTY", f"FAIL ({str(e2)[:70]})"))
     except Exception as e:
         out.append(("NSE live option data (with cookie)", f"FAIL ({str(e)[:50]})"))
     return out
@@ -3345,6 +3482,10 @@ def run_live():
         json.dump(out, f, separators=(",", ":"))
     try:
         run_live_movers(now)
+        try:
+            run_live_fo(now)
+        except Exception as e:
+            print('[live options] skipped:', e, file=sys.stderr)
     except Exception as e:
         print("[live movers] failed:", e, file=sys.stderr)
         print("::warning::Movers lists could not be refreshed in this run.")
