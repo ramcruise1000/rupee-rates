@@ -2732,7 +2732,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
         fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
     body = f"""<h1 class="hm">Global Market Mood Index</h1>
-{hero}{movers_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
+{hero}{movers_html()}{fo_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
     tag = CONFIG.get("tagline") or "Market mood for India, crypto, global markets, commodities and currencies"
     return page(f"{SITE}: {tag}", tag + ".",
@@ -2995,6 +2995,202 @@ def derived_fx(slug):
     return last, prev, ts
 
 
+# ---- India futures and options, end of day: NSE's public file first, BSE's file as the second source, last saved copy as the third ----
+FO_FILE = os.path.join(DATA, "fo_eod.json")
+FO_URLS = [("NSE", "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{d}_F_0000.csv.zip"),
+           ("BSE", "https://www.bseindia.com/download/Bhavcopy/Derivative/BhavCopy_BSE_FO_0_0_0_{d}_F_0000.CSV")]
+FO_COLS = {"tp": ("FinInstrmTp",), "sym": ("TckrSymb",), "xp": ("XpryDt", "FininstrmActlXpryDt"), "k": ("StrkPric",), "ot": ("OptnTp",),
+           "c": ("ClsPric", "LastPric"), "p": ("PrvsClsgPric",), "oi": ("OpnIntrst",), "doi": ("ChngInOpnIntrst",),
+           "v": ("TtlTradgVol",), "tv": ("TtlTrfVal",), "lot": ("NewBrdLotQty",), "dt": ("TradDt", "BizDt")}
+FO_INDEX = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX")
+FO_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+         "Accept": "*/*", "Referer": "https://www.nseindia.com/"}
+FO = {}
+
+
+def fo_download(url):
+    import io, zipfile
+    with urllib.request.urlopen(urllib.request.Request(url, headers=FO_UA), timeout=40) as r:
+        raw = r.read()
+    if url.lower().endswith(".zip"):
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        raw = z.read(z.namelist()[0])
+    return raw.decode("utf-8", "replace")
+
+
+def fo_parse(text, ex):
+    import csv, io
+    rd = csv.DictReader(io.StringIO(text))
+    hdr = {h.strip().lower(): h for h in (rd.fieldnames or [])}
+    col = {k: next((hdr[a.lower()] for a in names if a.lower() in hdr), None) for k, names in FO_COLS.items()}
+    if not (col["sym"] and col["c"] and col["oi"]):
+        raise RuntimeError("unexpected columns: " + ", ".join(list(hdr)[:12]))
+
+    def num(r, k):
+        try:
+            return float(r.get(col[k]) or 0) if col[k] else 0.0
+        except ValueError:
+            return 0.0
+    out = []
+    for r in rd:
+        ot = (r.get(col["ot"]) or "").strip().upper() if col["ot"] else ""
+        out.append({"ex": ex, "sym": (r.get(col["sym"]) or "").strip(), "tp": (r.get(col["tp"]) or "").strip() if col["tp"] else "",
+                    "xp": (r.get(col["xp"]) or "").strip()[:10] if col["xp"] else "", "k": num(r, "k"), "ot": ot if ot in ("CE", "PE") else "",
+                    "c": num(r, "c"), "p": num(r, "p"), "oi": num(r, "oi"), "doi": num(r, "doi"), "v": num(r, "v"), "tv": num(r, "tv"),
+                    "lot": num(r, "lot"), "dt": (r.get(col["dt"]) or "").strip()[:10] if col["dt"] else ""})
+    return [x for x in out if x["sym"]]
+
+
+def fo_fetch():
+    """(rows, trade date, source text). Tries the last seven weekdays: NSE file first, then the BSE file for the same day."""
+    day = datetime.now(timezone.utc) + IST
+    if FIX:
+        rows = []
+        for ex, nm in (("NSE", "fo_nse.csv"), ("BSE", "fo_bse.csv")):
+            p = os.path.join(FIX, nm)
+            if os.path.exists(p):
+                rows += fo_parse(open(p, encoding="utf-8").read(), ex)
+        return rows, (rows[0]["dt"] if rows else ""), "NSE and BSE"
+    errs = []
+    for _ in range(9):
+        if day.weekday() < 5:
+            d = f"{day:%Y%m%d}"
+            rows, srcs = [], []
+            for ex, u in FO_URLS:
+                try:
+                    rows += fo_parse(fo_download(u.format(d=d)), ex)
+                    srcs.append(ex)
+                except Exception as e:
+                    errs.append(f"{ex} {d}: {str(e)[:60]}")
+            if rows:
+                return rows, f"{day:%Y-%m-%d}", " and ".join(srcs)
+        day -= timedelta(days=1)
+    raise RuntimeError("; ".join(errs[-4:]))
+
+
+def fo_analyze(rows, dt):
+    def pc(r):
+        return (r["c"] - r["p"]) / r["p"] * 100 if r["p"] > 0 else 0.0
+
+    def oic(r):
+        prev = r["oi"] - r["doi"]
+        return r["doi"] / prev * 100 if prev > 0 else 0.0
+    opts = [r for r in rows if r["ot"]]
+    futs = [r for r in rows if not r["ot"] and (r["tp"] in ("STF", "IDF", "") or r["tp"].endswith("F"))]
+    near = {}
+    for r in futs:
+        if r["sym"] not in near or r["xp"] < near[r["sym"]]["xp"]:
+            near[r["sym"]] = r
+    cls = {"Long buildup": [], "Short buildup": [], "Short covering": [], "Long unwinding": []}
+    for r in near.values():
+        if r["v"] < 100 or r["oi"] <= 0:
+            continue
+        a, b = pc(r), oic(r)
+        item = {"n": r["sym"], "x": r["xp"], "c": r["c"], "a": round(a, 2), "b": round(b, 1), "oi": r["oi"]}
+        if a >= 1 and b >= 3:
+            cls["Long buildup"].append(item)
+        elif a <= -1 and b >= 3:
+            cls["Short buildup"].append(item)
+        elif a >= 1 and b <= -3:
+            cls["Short covering"].append(item)
+        elif a <= -1 and b <= -3:
+            cls["Long unwinding"].append(item)
+    for k in cls:
+        cls[k] = sorted(cls[k], key=lambda i: -abs(i["b"]))[:8]
+    # keep the two nearest expiries per underlying
+    exps = {}
+    for r in opts:
+        exps.setdefault(r["sym"], set()).add(r["xp"])
+    keep = {s: sorted(e)[:2] for s, e in exps.items()}
+    live = [r for r in opts if r["xp"] in keep[r["sym"]]]
+
+    def nm(r):
+        try:
+            xp = datetime.strptime(r["xp"], "%Y-%m-%d").strftime("%d %b")
+        except ValueError:
+            xp = r["xp"]
+        return f'{r["sym"]} {xp} {r["k"]:g} {r["ot"]}'
+    mov = [r for r in live if r["p"] >= 3 and r["c"] > 0 and r["v"] >= 1000]
+    gain = sorted(mov, key=lambda r: -pc(r))[:10]
+    lose = sorted(mov, key=lambda r: pc(r))[:10]
+    oi = sorted([r for r in live if r["oi"] >= 50000 and r["doi"] > 0], key=lambda r: -oic(r))[:10]
+    row = lambda r: {"n": nm(r), "c": r["c"], "a": round(pc(r), 1), "b": round(oic(r), 1), "v": r["v"], "oi": r["oi"]}
+    idx = []
+    for s in FO_INDEX:
+        if s not in keep:
+            continue
+        e = keep[s][0]
+        ce = [r for r in opts if r["sym"] == s and r["xp"] == e and r["ot"] == "CE"]
+        pe = [r for r in opts if r["sym"] == s and r["xp"] == e and r["ot"] == "PE"]
+        if not ce or not pe or sum(r["oi"] for r in ce) <= 0:
+            continue
+        idx.append({"n": s, "x": e, "pcr": round(sum(r["oi"] for r in pe) / sum(r["oi"] for r in ce), 2),
+                    "res": max(ce, key=lambda r: r["oi"])["k"], "sup": max(pe, key=lambda r: r["oi"])["k"]})
+    return {"asof": dt, "fut": cls, "gain": [row(r) for r in gain], "lose": [row(r) for r in lose], "oi": [row(r) for r in oi], "idx": idx}
+
+
+def fo_collect():
+    if not mvc().get("india_fo_contracts", True):
+        return
+    try:
+        rows, dt, src = fo_fetch()
+        d = fo_analyze(rows, dt)
+        d["src"] = src
+        d["saved"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+        os.makedirs(DATA, exist_ok=True)
+        json.dump(d, open(FO_FILE, "w", encoding="utf-8"))
+        FO.update(d)
+        print(f"futures and options: {len(rows)} contracts for {dt} ({src})")
+    except Exception as e:
+        print("[futures and options] download failed, using the last saved copy:", e, file=sys.stderr)
+        if os.path.exists(FO_FILE):
+            FO.update(json.load(open(FO_FILE, encoding="utf-8")))
+
+
+def fo_dm(x):
+    try:
+        return datetime.strptime(x, "%Y-%m-%d").strftime("%d %b")
+    except ValueError:
+        return x
+
+
+def fo_html():
+    if not FO or not (any(FO["fut"].values()) or FO.get("gain") or FO.get("idx")):
+        return ""
+    try:
+        when = datetime.strptime(FO["asof"], "%Y-%m-%d").strftime("%d %b %Y")
+    except ValueError:
+        when = FO["asof"]
+
+    def pct(x):
+        return f'<span class="{"up" if x >= 0 else "down"}">{x:+.1f}%</span>'
+
+    def tbl(head, rows):
+        if not rows:
+            return '<p class="mut">Nothing meets the test.</p>'
+        return f'<table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+    fut = ""
+    for k, items in FO["fut"].items():
+        fut += f"<h4>{esc(k)}</h4>" + tbl("<th>Contract</th><th>Price</th><th>Price chg</th><th>OI chg</th>",
+            [f'<tr><td>{esc(i["n"])}<div class="mut">{esc(fo_dm(i["x"]))} futures</div></td><td>{i["c"]:,.2f}</td><td>{pct(i["a"])}</td><td>{pct(i["b"])}</td></tr>' for i in items])
+    idx = tbl("<th>Index</th><th>PCR</th><th>Call wall</th><th>Put floor</th>",
+              [f'<tr><td>{esc(i["n"])}<div class="mut">expiry {esc(fo_dm(i["x"]))}</div></td><td>{i["pcr"]:.2f}</td><td>{i["res"]:,.0f}</td><td>{i["sup"]:,.0f}</td></tr>' for i in FO["idx"]])
+    mv = lambda rows: tbl("<th>Option</th><th>Price</th><th>Change</th><th>Volume</th>",
+                          [f'<tr><td>{esc(i["n"])}</td><td>{i["c"]:,.2f}</td><td>{pct(i["a"])}</td><td>{i["v"]:,.0f}</td></tr>' for i in rows])
+    oi = tbl("<th>Option</th><th>Price</th><th>OI added</th><th>Open interest</th>",
+             [f'<tr><td>{esc(i["n"])}</td><td>{i["c"]:,.2f}</td><td>{pct(i["b"])}</td><td>{i["oi"]:,.0f}</td></tr>' for i in FO["oi"]])
+    return f"""<section id="fo"><h2>India futures and options</h2>
+<p class="mut">End-of-day data for {esc(when)} from the public {esc(FO.get("src", "NSE"))} derivatives file. Contract prices are not live; they update once a day after the market closes.</p>
+<div class="mvg"><div class="mvc"><h3>Futures: where positions are building</h3>
+<p class="mut">Price move together with the change in open interest (OI) in the nearest-expiry futures.</p>{fut}</div>
+<div class="mvc"><h3>Index options: levels and sentiment</h3>
+<p class="mut">PCR is put open interest divided by call open interest. The call wall and put floor are the strikes with the most open interest, often watched as resistance and support.</p>{idx}
+<h3>Options that moved most</h3><p class="mut">Nearest two expiries, premium of at least 3 and volume of at least 1,000 contracts.</p><h4>Biggest gains</h4>{mv(FO["gain"])}<h4>Biggest falls</h4>{mv(FO["lose"])}
+<h3>Biggest open-interest additions</h3>{oi}</div></div>
+<p class="note"><strong>Disclaimer:</strong> this is past end-of-day data shown as a statistical screen. It is not a recommendation or advice, and options can lose their full value quickly. Speak to a registered adviser before you trade derivatives.</p></section>"""
+
+
+
 def probe_nse():
     """Can this machine read NSE's free end-of-day futures and options file? (Tells us whether open-interest data is possible.)"""
     out = []
@@ -3015,11 +3211,26 @@ def probe_nse():
             break
         except Exception as e:
             out.append((f"F&O end-of-day file {day:%d %b}", f"FAIL ({str(e)[:50]})"))
-    try:
-        with urllib.request.urlopen(urllib.request.Request("https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY", headers=ua), timeout=25) as r:
-            out.append(("NSE option chain (live)", f"OK ({len(r.read()):,} bytes)"))
+    try:   # what the parser sees in the files (column names), so a layout change is easy to spot
+        for ex, u in FO_URLS:
+            d0 = f"{day:%Y%m%d}"
+            try:
+                txt = fo_download(u.format(d=d0))
+                out.append((f"{ex} file columns ({day:%d %b})", esc(txt.splitlines()[0][:230])))
+            except Exception as e:
+                out.append((f"{ex} file {day:%d %b}", f"FAIL ({str(e)[:50]})"))
     except Exception as e:
-        out.append(("NSE option chain (live)", f"FAIL ({str(e)[:50]})"))
+        out.append(("file columns", f"FAIL ({str(e)[:50]})"))
+    try:   # live option data: NSE needs a browser-like session cookie first. Experimental, often refused from cloud servers.
+        import http.cookiejar
+        cj = http.cookiejar.CookieJar()
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        op.addheaders = list(ua.items())
+        op.open("https://www.nseindia.com/option-chain", timeout=25).read()
+        with op.open("https://www.nseindia.com/api/option-chain-contract-info?symbol=NIFTY", timeout=25) as r:
+            out.append(("NSE live option data (with cookie)", f"OK ({len(r.read()):,} bytes)"))
+    except Exception as e:
+        out.append(("NSE live option data (with cookie)", f"FAIL ({str(e)[:50]})"))
     return out
 
 
@@ -3284,6 +3495,7 @@ def main():
 
     collect_globals()
     collect_movers(markets)
+    fo_collect()
     if global_on():
         miss = [a['name'] for a in global_assets() if a['slug'] not in G['daily']]
         print(f"global markets: {len(G['daily'])}/{len(global_assets())} loaded" + (f" | missing: {', '.join(miss)}" if miss else ""))

@@ -79,3 +79,10 @@ The full build takes a few minutes longer because requests are spaced out to res
 Movers has an "India F&O" chip: the cash price of about 150 stocks and index proxies that have futures and options on NSE (the underlying of those contracts).
 Switch the extra names off with `"movers": {"india_fno": false}`. Contract-level data (futures and option premiums, open interest) is not available free,
 so it is not shown. The Source test workflow (`--probe`) now also checks whether NSE's end-of-day derivatives file can be read from GitHub's servers.
+
+## India futures and options (end of day)
+
+`build.py` reads NSE's public end-of-day derivatives file (and BSE's, for Sensex and Bankex), shows futures buildup (long/short buildup, short covering,
+long unwinding), index PCR with the highest call and put open-interest strikes, the option contracts that moved most, and the biggest open-interest additions.
+If a file cannot be read it uses the last saved copy in `data/fo_eod.json`. Switch off with `"movers": {"india_fo_contracts": false}`.
+The "Test data sources" workflow prints the file's column names and tests NSE's live option data, which is usually refused from cloud servers.
