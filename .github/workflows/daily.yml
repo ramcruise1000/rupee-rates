@@ -33,7 +33,10 @@ jobs:
           for i in 1 2 3 4 5; do
             git push -q && exit 0
             echo "push rejected (the live refresh pushed first); merging and retrying ($i)"
-            git pull --rebase -X theirs -q || git rebase --abort || true
+            # the rebuilt site is a complete set of files, so put it on top of whatever the live refresh pushed (no file-by-file merging)
+            git fetch -q origin main
+            git reset -q --soft origin/main
+            git commit -q -m "Daily update $(date -u +%F)" || true
             sleep 5
           done
           exit 1
