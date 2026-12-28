@@ -2627,7 +2627,7 @@ def mv_study(r):
 
 def mv_mom_row(r):
     vol = f'{r["volr"]:.1f}x' if r["volr"] else "n/a"
-    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div>{mv_study(r)}</td>'
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div>{('<div class="mut">' + esc(r["why"]) + '</div>') if r.get("why") else ""}{mv_study(r)}</td>'
             f'<td class="n">{mv_price(r)}</td><td class="n">{pct_html(r["chg"])}</td><td class="n">{vol}</td></tr>')
 
 
@@ -2664,6 +2664,30 @@ def cal_flag(f):
     return f'<p class="{"mut" if good else "warnline"}">{esc(msg)}</p>'
 
 
+def mv_fallback(f, mom):
+    """The biggest movers that missed the full test (too little volume, or a move small for that asset), so the lists are never blank while the market moves.
+    Taken per filter chip, then the page script shows the first few that match the chip."""
+    mn, vmin = MV_MIN[f]
+    scale = mvc().get("min_move_scale", 1.0)
+    have = {(r["g"], r["sym"].upper()) for r in mom}
+    pick = {}
+    for tok in ("all", "India", "FO", "US", "Crypto", "Global"):
+        rows = [r for r in ROWS[f].values() if (r["g"], r["sym"].upper()) not in have and (tok == "all" or tok in mv_g(r).split())]
+        for r in sorted(rows, key=lambda r: -r["ret1"])[:6] + sorted(rows, key=lambda r: r["ret1"])[:6]:
+            if abs(r["ret1"]) < 0.05:
+                continue
+            need = mn * scale * (2 if r["g"] == "Crypto" else 1)
+            if r["volr"] is not None and r["volr"] < vmin:
+                why = f"Below the test: volume {r['volr']:.1f}x, it needs {vmin}x"
+            elif abs(r["ret1"]) < need:
+                why = f"Below the test: move under {need:.1f}%"
+            else:
+                why = "Below the test: move not unusual for this asset"
+            pick[(r["g"], r["sym"].upper())] = dict(r, chg=r["ret1"], why=why)
+    vals = list(pick.values())
+    return (sorted([r for r in vals if r["chg"] > 0], key=lambda r: -r["chg"]), sorted([r for r in vals if r["chg"] < 0], key=lambda r: r["chg"]))
+
+
 def mv_near(f):
     """For each filter chip: how many rows were scanned and which one came closest to the Momentum test, so an empty list can be told apart from a broken feed."""
     mn, vmin = MV_MIN[f]
@@ -2690,6 +2714,8 @@ def mv_panel(f):
     bars = next(x[2] for x in MV_FRAMES if x[0] == f)
     gain = [r for r in mom if r["chg"] > 0]
     loss = [r for r in mom if r["chg"] < 0]
+    fg, fl = mv_fallback(f, mom)
+    gain, loss = gain + fg, loss + fl
     pu = [r for r in pot if r["score"] > 0]
     pd_ = [r for r in pot if r["score"] < 0]
     h1 = f'<tr><th>Asset</th><th class="n">Price</th><th class="n">{esc(label)}</th><th class="n">Volume</th></tr>'
@@ -2718,7 +2744,7 @@ def mv_panel(f):
     note = (" Stocks outside their market hours show their last session; crypto and futures trade around the clock." if f in MV_INTRA else "")
     return f"""<p class="mut">Built from {esc(bars)}. Updated {esc(stamp)}.{note}</p>
 <div class="mvg">
-<div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume.</p>{mv_near(f)}
+<div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume come first. Rows marked "Below the test" are the biggest movers that missed the volume or size test.</p>{mv_near(f)}
 <h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
 <div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{prebox}{evbox}
 <details><summary>Pattern watch-list (not validated)</summary>{cal_flag(f)}
@@ -3163,22 +3189,37 @@ def fo_analyze(rows, dt):
     for r in futs:
         if r["sym"] not in near or r["xp"] < near[r["sym"]]["xp"]:
             near[r["sym"]] = r
-    cls = {"Long buildup": [], "Short buildup": [], "Short covering": [], "Long unwinding": []}
+    # Open interest is summed over every expiry of the contract: in the last days before expiry the traders roll over into the next
+    # month, which empties the nearest expiry (OI -50%) and made nearly every stock look like unwinding or covering.
+    tot = {}
+    for r in futs:
+        t = tot.setdefault(r["sym"], [0, 0, 0])
+        t[0] += r["oi"]; t[1] += r["doi"]; t[2] += r["v"]
+    cls = {"Top futures gainers": [], "Top futures losers": [], "Long buildup": [], "Short buildup": [], "Short covering": [], "Long unwinding": []}
     for r in near.values():
-        if r["v"] < 100 or r["oi"] <= 0:
+        oi_t, doi_t, v_t = tot[r["sym"]]
+        if v_t < 100 or oi_t <= 0:
             continue
-        a, b = pc(r), oic(r)
-        item = {"n": r["sym"], "x": r["xp"], "c": r["c"], "a": round(a, 2), "b": round(b, 1), "oi": r["oi"]}
-        if a >= 1 and b >= 3:
+        a = pc(r)
+        prev = oi_t - doi_t
+        b = doi_t / prev * 100 if prev > 0 else 0.0
+        item = {"n": r["sym"], "x": r["xp"], "c": r["c"], "a": round(a, 2), "b": round(b, 1), "oi": oi_t}
+        if a > 0:
+            cls["Top futures gainers"].append(item)
+        elif a < 0:
+            cls["Top futures losers"].append(item)
+        if abs(a) < 0.3 or abs(b) < 1:
+            continue
+        if a > 0 and b > 0:
             cls["Long buildup"].append(item)
-        elif a <= -1 and b >= 3:
+        elif a < 0 and b > 0:
             cls["Short buildup"].append(item)
-        elif a >= 1 and b <= -3:
+        elif a > 0 and b < 0:
             cls["Short covering"].append(item)
-        elif a <= -1 and b <= -3:
+        else:
             cls["Long unwinding"].append(item)
     for k in cls:
-        cls[k] = sorted(cls[k], key=lambda i: -abs(i["b"]))[:8]
+        cls[k] = sorted(cls[k], key=(lambda i: -i["a"]) if k == "Top futures gainers" else (lambda i: i["a"]) if k == "Top futures losers" else (lambda i: -abs(i["b"])))[:8]
     # keep the two nearest expiries per underlying
     exps = {}
     for r in opts:
@@ -3395,7 +3436,7 @@ def fo_html():
     return f"""<section id="fo"><h2>India futures and options</h2>
 <p class="mut">End-of-day data for {esc(when)} from the public {esc(FO.get("src", "NSE"))} derivatives file. Contract prices are not live; they update once a day after the market closes.</p>
 {live}<div class="mvg"><div class="mvc"><h3>Futures: where positions are building</h3>
-<p class="mut">Price move together with the change in open interest (OI) in the nearest-expiry futures.</p>{fut}</div>
+<p class="mut">Price change of the nearest-expiry future together with the change in open interest (OI) summed over all expiries. The first two lists simply rank the day's biggest futures price moves.</p>{fut}</div>
 <div class="mvc"><h3>Index options: levels and sentiment</h3>
 <p class="mut">PCR is put open interest divided by call open interest. The call wall and put floor are the strikes with the most open interest, often watched as resistance and support.</p>{idx}
 <h3>Options that moved most</h3><p class="mut">Nearest two expiries, premium of at least 3 and volume of at least 1,000 contracts.</p><h4>Biggest gains</h4>{mv(FO["gain"])}<h4>Biggest falls</h4>{mv(FO["lose"])}
