@@ -2119,10 +2119,31 @@ def fetch_ohlc(sym, base, hl=None):
             continue
         c.append(rs(x)); h.append(rs(hs[i] if hs[i] is not None else x))
         l.append(rs(ls[i] if ls[i] is not None else x)); v.append(vs[i] or 0); ts.append(res["timestamp"][i])
+    if base == "h1":
+        c, h, l, v, ts = merge_stub_bars(sym, c, h, l, v, ts)
     if len(c) < 30:
         raise RuntimeError("too few bars for " + sym)
     k = MV_FETCH[base][2]
     return {"c": c[-k:], "h": h[-k:], "l": l[-k:], "v": v[-k:], "t": ts[-1]}
+
+
+def merge_stub_bars(sym, c, h, l, v, ts):
+    """Hourly bars of Indian stocks end the day with a 15-minute bar (15:15 to 15:30) and US stocks with a 30-minute bar.
+    That short bar has a fraction of the volume and move of a full hour, so as the newest bar it made every real mover
+    fail the volume test. Fold it into the bar before it, every day, so all bars cover about an hour."""
+    if sym.endswith((".NS", ".BO")):
+        starts = (9 * 3600 + 45 * 60,)            # 15:15 IST in UTC seconds of the day
+    elif "-USD" not in sym and "=" not in sym and not sym.startswith("^") and "." not in sym:
+        starts = (20 * 3600 + 30 * 60, 19 * 3600 + 30 * 60)   # 15:30 New York, winter and summer time
+    else:
+        return c, h, l, v, ts
+    oc, oh, ol, ov, ot = [], [], [], [], []
+    for i in range(len(c)):
+        if oc and ts[i] % 86400 in starts and 3000 <= ts[i] - ot[-1] <= 4000:
+            oc[-1] = c[i]; oh[-1] = max(oh[-1], h[i]); ol[-1] = min(ol[-1], l[i]); ov[-1] += v[i]
+            continue
+        oc.append(c[i]); oh.append(h[i]); ol.append(l[i]); ov.append(v[i]); ot.append(ts[i])
+    return oc, oh, ol, ov, ot
 
 
 def mv_series(pts):
@@ -2643,6 +2664,26 @@ def cal_flag(f):
     return f'<p class="{"mut" if good else "warnline"}">{esc(msg)}</p>'
 
 
+def mv_near(f):
+    """For each filter chip: how many rows were scanned and which one came closest to the Momentum test, so an empty list can be told apart from a broken feed."""
+    mn, vmin = MV_MIN[f]
+    scale = mvc().get("min_move_scale", 1.0)
+    label = next(x[1] for x in MV_FRAMES if x[0] == f)
+    out = ""
+    for tok in ("all", "India", "FO", "US", "Crypto", "Global"):
+        rows = [r for r in ROWS[f].values() if tok == "all" or tok in mv_g(r).split()]
+        if not rows:
+            out += f'<p class="mut near" data-g="{tok}" hidden>No rows were scanned here on this time frame (the data feed may have failed).</p>'
+            continue
+        best = max(rows, key=lambda r: abs(r["ret1"]) / (mn * scale * (2 if r["g"] == "Crypto" else 1)))
+        need = mn * scale * (2 if best["g"] == "Crypto" else 1)
+        vtxt = f' on {best["volr"]:.1f}x normal volume' if best.get("volr") is not None else ""
+        out += (f'<p class="mut near" data-g="{tok}" hidden>{len(rows)} scanned. Closest to the test: {esc(best["name"])} {best["ret1"]:+.2f}%{vtxt}. '
+                f'It takes {need:.1f}% or more'
+                + (f', at least {vmin}x normal volume' if best.get("volr") is not None else '') + ' and an unusually large move for that asset.</p>')
+    return out
+
+
 def mv_panel(f):
     mom, pot = mv_lists(f)
     label = next(x[1] for x in MV_FRAMES if x[0] == f)
@@ -2677,7 +2718,7 @@ def mv_panel(f):
     note = (" Stocks outside their market hours show their last session; crypto and futures trade around the clock." if f in MV_INTRA else "")
     return f"""<p class="mut">Built from {esc(bars)}. Updated {esc(stamp)}.{note}</p>
 <div class="mvg">
-<div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume.</p>
+<div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume.</p>{mv_near(f)}
 <h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
 <div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{prebox}{evbox}
 <details><summary>Pattern watch-list (not validated)</summary>{cal_flag(f)}
@@ -2696,7 +2737,8 @@ var cur='1d',grp='all',base=s.getAttribute('data-base'),N=%d;
 function render(){body.querySelectorAll('.lst').forEach(function(l){var rows=[].slice.call(l.querySelectorAll('tbody tr[data-g]')),open=l.getAttribute('data-open')==='1',vis=rows.filter(function(r){return grp==='all'||(' '+r.getAttribute('data-g')+' ').indexOf(' '+grp+' ')>=0}),k=0;
 rows.forEach(function(r){var m=vis.indexOf(r)>=0;if(m)k++;r.hidden=!(m&&(open||k<=N))});
 var t=l.querySelector('table'),e=l.querySelector('.empty'),b=l.querySelector('.more');if(t)t.hidden=vis.length===0;if(e)e.hidden=vis.length>0;
-if(b){if(vis.length>N){b.hidden=false;b.textContent=open?'Show fewer':'Show all '+vis.length}else b.hidden=true}})}
+if(b){if(vis.length>N){b.hidden=false;b.textContent=open?'Show fewer':'Show all '+vis.length}else b.hidden=true}});
+body.querySelectorAll('.near').forEach(function(n){n.hidden=n.getAttribute('data-g')!==grp})}
 body.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.more');if(!b)return;var l=b.parentNode;l.setAttribute('data-open',l.getAttribute('data-open')==='1'?'0':'1');render()});
 function load(f){cur=f;tabs.forEach(function(b){b.className=b.getAttribute('data-f')===f?'on':''});
 fetch(base+'movers/'+f+'.html?v='+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(cur===f){var o=[].map.call(body.querySelectorAll('.st[open]'),function(){return 0});body.innerHTML=h;render()}}).catch(function(){})}
