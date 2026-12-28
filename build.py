@@ -1893,7 +1893,9 @@ def run_precursors(assets, hist, cfg, md):
             ups_tr = [r[3] for r in sub_tr if r[2] and r[3]]
             ups_te = [r[3] for r in sub_te if r[2] and r[3]]
             lean = 0
-            upsh = [round(100 * sum(1 for x in ups_te if x > 0) / len(ups_te)), len(ups_te)] if len(ups_te) >= 10 else None   # share of big moves that went up, newest data
+            upsh = ([round(100 * sum(1 for x in ups_te if x > 0) / len(ups_te)), len(ups_te),
+                     round(100 * sum(1 for x in ups_tr if x > 0) / len(ups_tr)) if len(ups_tr) >= 10 else None]
+                    if len(ups_te) >= 10 else None)   # share of big moves that went up: newest data, count, older data
             if len(ups_tr) >= 25 and len(ups_te) >= 25:
                 u1, u2 = sum(1 for x in ups_tr if x > 0) / len(ups_tr), sum(1 for x in ups_te if x > 0) / len(ups_te)
                 lean = 1 if (u1 >= 0.58 and u2 >= 0.58) else -1 if (u1 <= 0.42 and u2 <= 0.42) else 0
@@ -1947,7 +1949,11 @@ def mv_pre_row(x):
         extra = ""
         up = rule.get("up")
         if up:
-            extra += f' In past setups of this kind, {up[0]}% of the big moves went up and {100 - up[0]}% down (n={up[1]}), so history does not pick a side.'
+            old = up[2] if len(up) > 2 else None
+            if old is not None and abs(up[0] - old) >= 15:
+                extra += f' In past setups of this kind the split flipped between periods: {old}% of big moves went up in the older data, {up[0]}% in the newest (n={up[1]}). That is not a reliable side.'
+            else:
+                extra += f' In past setups of this kind, {up[0]}% of the big moves went up and {100 - up[0]}% down (n={up[1]}), so history does not pick a clear side.'
         pv = r.get("piv")
         if pv and len(pv) >= 3:
             lv = lambda v: mv_price(dict(r, price=v))
@@ -2702,6 +2708,8 @@ def mv_fallback(f, mom):
                 why = f"Below the test: move under {need:.1f}%"
             else:
                 why = "Below the test: move not unusual for this asset"
+            if f in MV_INTRA and r["g"] in ("India", "US") and not mood_open(r["g"]):
+                why += " (market closed: last session)"
             pick[(r["g"], r["sym"].upper())] = dict(r, chg=r["ret1"], why=why)
     vals = list(pick.values())
     return (sorted([r for r in vals if r["chg"] > 0], key=lambda r: -r["chg"]), sorted([r for r in vals if r["chg"] < 0], key=lambda r: r["chg"]))
