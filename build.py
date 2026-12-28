@@ -1312,10 +1312,10 @@ def mood_card_tile(name, href, key, m, kind="mood", grp=""):
             f'<div class="mbar"><i class="mk"{bar} style="left:{clip(sc):.0f}%"></i></div>{spark(hist, sc)}</a>')
 
 
-GSUM_NOTE = ('<p class="mut">Every market, commodity, currency, coin and (while their market is open) Indian and US stock is scored from its own price history. For gold, oil, gas, copper and currencies the score '
+GSUM_NOTE = ('<p class="mut">Every market, commodity, currency, coin and Indian and US stock is scored from its own price history. For gold, oil, gas, copper and currencies the score '
              'is trend strength: extreme greed means a very strong uptrend, extreme fear a very weak one. The overall index above averages only India, US futures, '
              'world indices and crypto. The "Crypto Fear &amp; Greed" line is a separate published index (alternative.me), so it can differ from the coin scores. '
-             'Scores are stretched so that extreme greed and extreme fear mark roughly the top and bottom 5% of readings. Our own estimates, not advice.</p>')
+             'A stock whose market has closed keeps its last session reading, marked (market closed). Scores are stretched so that extreme greed and extreme fear mark roughly the top and bottom 5% of readings. Our own estimates, not advice.</p>')
 
 
 def gsum_html(ents):
@@ -1356,22 +1356,30 @@ function lab(s){return s<20?'Extreme Fear':s<40?'Fear':s<60?'Neutral':s<80?'Gree
 function li(e){return '<li><a href="'+E(e.h)+'"><span class="gn">'+E(e.n)+'</span> <span class="gg">'+E(e.g)+'</span></a><b>'+Math.round(e.s)+'</b></li>';}
 function ls(a,no){return a.length?'<ul>'+a.map(li).join('')+'</ul>':'<p class="mut">'+no+'</p>';}
 var CM=null,NOTE=__NOTE__;
+var SEG='all',CHIPS=[['all','All'],['India','India'],['FO','India F&O'],['US','US'],['Crypto','Crypto'],['Global','Global']];
+function sg(g){return /India/.test(g)?'India':/^US/.test(g)?'US':/Crypto/.test(g)?'Crypto':'Global';}
+function inseg(e){return SEG==='all'||(SEG==='FO'?e.fo:e.sg===SEG);}
 function up(pane){
  var box=pane.querySelector('.gsum');if(!box)return;var es=[];
+ var closedIn=CM&&CM.open&&CM.open.India===false;
  pane.querySelectorAll('a.mc[data-kind]').forEach(function(c){var k=c.getAttribute('data-kind');
-  var v=parseFloat((c.querySelector('.mv')||{}).textContent);if(v!==v)return;
-  es.push({n:c.querySelector('.mn').textContent,h:c.getAttribute('href'),g:c.getAttribute('data-g')||'',s:Math.round(v),k:k});});
+  var v=parseFloat((c.querySelector('.mv')||{}).textContent);if(v!==v)return;var g=c.getAttribute('data-g')||'',s=sg(g);
+  es.push({n:c.querySelector('.mn').textContent,h:c.getAttribute('href'),g:g+(s==='India'&&closedIn?' (market closed)':''),s:Math.round(v),k:k,sg:s,fo:false});});
  var fresh=CM&&CM.t&&(Date.now()/1000-CM.t)<2700,cn=0,hid=0;
- ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){if(r[5]!=='Crypto'&&!(fresh&&CM.open&&CM.open[r[5]])){hid++;return;}cn++;es.push({n:r[0],h:r[1],g:r[2],s:Math.round(r[4]),k:r[3]});});
+ ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){var seg=r[5],open=!(CM.open&&CM.open[seg]===false);
+  if(open&&seg!=='Crypto'&&!fresh){hid++;return;}
+  cn++;es.push({n:r[0],h:r[1],g:r[2]+(open?'':' (market closed)'),s:Math.round(r[4]),k:r[3],sg:seg,fo:/F&O/.test(r[2])});});
  var tm=CM&&CM.t?new Date(CM.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
- var more=cn?' ('+cn+' stocks and coins checked live, last update '+tm+')':'';
- if(CM&&hid&&!fresh)more+=' Stock scores are more than 45 minutes old, so they stay hidden until the next live refresh.';
- var m=es.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
- function sel(f){return es.filter(f);}
+ var more=cn?' ('+cn+' stocks and coins checked, last update '+tm+')':'';
+ if(CM&&hid)more+=' Stock scores for open markets are more than 45 minutes old, so they stay hidden until the next live refresh.';
+ var vis=es.filter(inseg);
+ var m=vis.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
  var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
- var top=a===null?'':'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span></div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets (India, US futures, world indices, crypto). Our own estimate.</div></div>';
- box.innerHTML=top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(sel(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed on this time frame.'+more)+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(sel(function(e){return e.s<20;}).sort(u),'No market is in extreme fear on this time frame.'+more)+'</div></div>'+NOTE;
+ var chips='<div class="chips gch">'+CHIPS.map(function(c){return '<button type="button" data-s="'+c[0]+'"'+(c[0]===SEG?' class="on"':'')+'>'+c[1]+'</button>';}).join('')+'</div>';
+ var top=a===null?'':'<div class="gx"><div class="gxh">'+(SEG==='all'?'Global Market Mood':'Market mood: '+E(CHIPS.filter(function(c){return c[0]===SEG;})[0][1]))+' <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span></div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets'+(SEG==='all'?' (India, US futures, world indices, crypto)':' in this segment')+'. Our own estimate.</div></div>';
+ box.innerHTML=chips+top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(vis.filter(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed here.'+more)+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(vis.filter(function(e){return e.s<20;}).sort(u),'No market is in extreme fear here.'+more)+'</div></div>'+NOTE;
 }
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.gch button');if(!b)return;SEG=b.getAttribute('data-s');all();});
 function all(){document.querySelectorAll('.mf').forEach(up);}
 function ld(){fetch('__CM__?v='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(d){CM=d;all();}}).catch(function(){});}
 ld();setInterval(function(){if(!document.hidden)ld();},60000);
@@ -1420,7 +1428,7 @@ def mood_hero(moods, fng):
                 if mm.get(tf):
                     ents.append((name, href or url(""), title, kind, mm[tf]["score"]))
                 cards += mood_card_tile(name, href or url(""), kt.replace("{tf}", tf) if kt else None, mm.get(tf), kind, title)
-        ents += coin_moods(tf)
+        ents += [(e[0], e[1], e[2] + ("" if mood_open(e[5]) else " (market closed)"), e[3], e[4]) for e in coin_moods(tf)]
         panes += (f'<div class="mf" data-tf="{tf}"{"" if tf == "daily" else " hidden"}>'
                   f'<div class="gsum">{gsum_html(ents)}</div>'
                   f'<p class="mut">{esc(MF_NOTE[tf])}</p><div class="mgrid">{cards}</div></div>')
@@ -2534,9 +2542,10 @@ def coin_group(r):
 def coin_moods(tf):
     """[(name, href, group label, kind, score, segment)] for coins and stocks scored on one mood time frame; only segments that are trading now."""
     out = []
+    now_ts = datetime.now(timezone.utc).timestamp()
     f = next((k for k, v in COIN_TF.items() if v == tf), None)
     for r in (ROWS.get(f) or {}).values() if f else []:
-        if r.get("g") in ("Crypto", "India", "US") and r.get("md") is not None and mood_open(r["g"]):
+        if r.get("g") in ("Crypto", "India", "US") and r.get("md") is not None and (mood_open(r["g"]) or now_ts - (r.get("t") or 0) < 4 * 86400):   # a closed market keeps its last session reading
             href = url("crypto/") if r["g"] == "Crypto" else url("")
             out.append((r["name"], href, coin_group(r), "coin", r["md"], r["g"]))
     return out
@@ -2546,6 +2555,7 @@ def write_coinmood():
     now = datetime.now(timezone.utc)
     d = {tf: [list(e) for e in coin_moods(tf)] for tf in COIN_TF.values()}
     d["open"] = {g: bool(mood_open(g, now)) for g in ("Crypto", "India", "US")}
+    d["open"]["Global"] = bool(globals_open(now))
     d["t"] = int(now.timestamp())
     os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
     with open(os.path.join(OUT, "movers", "coinmood.json"), "w", encoding="utf-8") as fh:
