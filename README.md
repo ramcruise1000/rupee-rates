@@ -89,3 +89,6 @@ The "Test data sources" workflow prints the file's column names and tests NSE's 
 
 Live index options: during Indian market hours the live refresh also reads NSE's option chain for Nifty, Bank Nifty, Fin Nifty and Midcap Nifty (needs a browser-like session;
 the Test data sources workflow shows whether GitHub's servers are allowed). It writes `docs/movers/fo_live.json`; the page shows "Live index options" only while that file is fresh.
+
+Fear and greed lists on the main page: while their market is open, Indian stocks (marked F&O where they have derivatives), US stocks and crypto coins are scored and listed
+next to the indices; outside market hours only the indices and always-open crypto remain. Options themselves are not scored (they have no useful price history); their sentiment is shown as PCR in the options panels.

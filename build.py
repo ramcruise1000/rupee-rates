@@ -1307,7 +1307,7 @@ def mood_card_tile(name, href, key, m, kind="mood", grp=""):
             f'<div class="mbar"><i class="mk"{bar} style="left:{clip(sc):.0f}%"></i></div>{spark(hist, sc)}</a>')
 
 
-GSUM_NOTE = ('<p class="mut">Every market, commodity, currency and tracked coin is scored from its own price history. For gold, oil, gas, copper and currencies the score '
+GSUM_NOTE = ('<p class="mut">Every market, commodity, currency, coin and (while their market is open) Indian and US stock is scored from its own price history. For gold, oil, gas, copper and currencies the score '
              'is trend strength: extreme greed means a very strong uptrend, extreme fear a very weak one. The overall index above averages only India, US futures, '
              'world indices and crypto. The "Crypto Fear &amp; Greed" line is a separate published index (alternative.me), so it can differ from the coin scores. '
              'Our own estimates, not advice.</p>')
@@ -1356,7 +1356,8 @@ function up(pane){
  pane.querySelectorAll('a.mc[data-kind]').forEach(function(c){var k=c.getAttribute('data-kind');
   var v=parseFloat((c.querySelector('.mv')||{}).textContent);if(v!==v)return;
   es.push({n:c.querySelector('.mn').textContent,h:c.getAttribute('href'),g:c.getAttribute('data-g')||'',s:v,k:k});});
- ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){es.push({n:r[0],h:r[1],g:r[2],s:r[4],k:r[3]});});
+ var fresh=CM&&CM.t&&(Date.now()/1000-CM.t)<2700;
+ ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){if(r[5]!=='Crypto'&&!(fresh&&CM.open&&CM.open[r[5]]))return;es.push({n:r[0],h:r[1],g:r[2],s:r[4],k:r[3]});});
  var m=es.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
  function sel(f){return es.filter(f);}
  var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
@@ -2358,7 +2359,7 @@ def mv_refresh(a, markets, which, now):
             print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
             continue
         r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), fo=a.get("fo"), t=int(S.get("t") or now.timestamp()))
-        if a["g"] == "Crypto" and a["sym"].upper() not in ("BTC", "ETH") and f in COIN_TF:
+        if a["kind"] == "ohlc" and a["g"] in ("Crypto", "India", "US") and not (a["g"] == "Crypto" and a["sym"].upper() in ("BTC", "ETH")) and f in COIN_TF:
             try:   # our own fear/greed score for this coin on this time frame (same method as the market cards)
                 m = mood_g(S["c"], COIN_TF[f])
                 r["md"] = round(m[0], 1) if m else None
@@ -2460,18 +2461,38 @@ def run_live_movers(now):
     print(f"movers: refreshed {got} open-market assets")
 
 
+def mood_open(g, now=None):
+    """Is this segment trading now? Crypto always; Indian and US stocks only in their market hours."""
+    if os.environ.get("REMIT_FORCE_OPEN"):
+        return True
+    now = now or datetime.now(timezone.utc)
+    return {"Crypto": True, "India": market_open(now), "US": us_open(now)}.get(g, False)
+
+
+def coin_group(r):
+    if r["g"] == "Crypto":
+        return "Crypto coin"
+    if r["g"] == "India":
+        return "India F&O stock" if r.get("fo") else "India stock"
+    return "US stock"
+
+
 def coin_moods(tf):
-    """[(name, href, group, kind, score)] for tracked coins (besides Bitcoin and Ethereum) on one mood time frame."""
+    """[(name, href, group label, kind, score, segment)] for coins and stocks scored on one mood time frame; only segments that are trading now."""
     out = []
     f = next((k for k, v in COIN_TF.items() if v == tf), None)
     for r in (ROWS.get(f) or {}).values() if f else []:
-        if r.get("g") == "Crypto" and r.get("md") is not None:
-            out.append((r["name"], url("crypto/"), "Crypto coin", "coin", r["md"]))
+        if r.get("g") in ("Crypto", "India", "US") and r.get("md") is not None and mood_open(r["g"]):
+            href = url("crypto/") if r["g"] == "Crypto" else url("")
+            out.append((r["name"], href, coin_group(r), "coin", r["md"], r["g"]))
     return out
 
 
 def write_coinmood():
-    d = {tf: [[n, h, g, k, sc] for n, h, g, k, sc in coin_moods(tf)] for tf in COIN_TF.values()}
+    now = datetime.now(timezone.utc)
+    d = {tf: [list(e) for e in coin_moods(tf)] for tf in COIN_TF.values()}
+    d["open"] = {g: bool(mood_open(g, now)) for g in ("Crypto", "India", "US")}
+    d["t"] = int(now.timestamp())
     os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
     with open(os.path.join(OUT, "movers", "coinmood.json"), "w", encoding="utf-8") as fh:
         json.dump(d, fh, separators=(",", ":"))
@@ -3018,6 +3039,16 @@ def fo_download(url):
     return raw.decode("utf-8", "replace")
 
 
+def fo_iso(x):
+    x = (x or "").strip()
+    for f in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%d%b%Y", "%Y%m%d"):
+        try:
+            return datetime.strptime(x[:11] if "%b" in f else x[:10], f).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return x[:10]
+
+
 def fo_parse(text, ex):
     import csv, io
     rd = csv.DictReader(io.StringIO(text))
@@ -3035,9 +3066,9 @@ def fo_parse(text, ex):
     for r in rd:
         ot = (r.get(col["ot"]) or "").strip().upper() if col["ot"] else ""
         out.append({"ex": ex, "sym": (r.get(col["sym"]) or "").strip(), "tp": (r.get(col["tp"]) or "").strip() if col["tp"] else "",
-                    "xp": (r.get(col["xp"]) or "").strip()[:10] if col["xp"] else "", "k": num(r, "k"), "ot": ot if ot in ("CE", "PE") else "",
+                    "xp": fo_iso(r.get(col["xp"])) if col["xp"] else "", "k": num(r, "k"), "ot": ot if ot in ("CE", "PE") else "",
                     "c": num(r, "c"), "p": num(r, "p"), "oi": num(r, "oi"), "doi": num(r, "doi"), "v": num(r, "v"), "tv": num(r, "tv"),
-                    "lot": num(r, "lot"), "dt": (r.get(col["dt"]) or "").strip()[:10] if col["dt"] else ""})
+                    "lot": num(r, "lot"), "dt": fo_iso(r.get(col["dt"])) if col["dt"] else ""})
     return [x for x in out if x["sym"]]
 
 
@@ -3075,8 +3106,9 @@ def fo_analyze(rows, dt):
     def oic(r):
         prev = r["oi"] - r["doi"]
         return r["doi"] / prev * 100 if prev > 0 else 0.0
-    opts = [r for r in rows if r["ot"]]
-    futs = [r for r in rows if not r["ot"] and (r["tp"] in ("STF", "IDF", "") or r["tp"].endswith("F"))]
+    # contracts that expire on the trade date itself are settled at the index level, so their closing price is not a premium: leave them out
+    opts = [r for r in rows if r["ot"] and r["xp"] > dt]
+    futs = [r for r in rows if not r["ot"] and (r["tp"] in ("STF", "IDF", "") or r["tp"].endswith("F")) and r["xp"] > dt]
     near = {}
     for r in futs:
         if r["sym"] not in near or r["xp"] < near[r["sym"]]["xp"]:
@@ -3110,7 +3142,7 @@ def fo_analyze(rows, dt):
         except ValueError:
             xp = r["xp"]
         return f'{r["sym"]} {xp} {r["k"]:g} {r["ot"]}'
-    mov = [r for r in live if r["p"] >= 3 and r["c"] > 0 and r["v"] >= 1000]
+    mov = [r for r in live if r["p"] >= 3 and 0 < r["c"] < max(r["k"], 1) and r["v"] >= 1000]
     gain = sorted(mov, key=lambda r: -pc(r))[:10]
     lose = sorted(mov, key=lambda r: pc(r))[:10]
     oi = sorted([r for r in live if r["oi"] >= 50000 and r["doi"] > 0], key=lambda r: -oic(r))[:10]
