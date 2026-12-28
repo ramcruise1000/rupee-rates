@@ -1893,18 +1893,19 @@ def run_precursors(assets, hist, cfg, md):
             ups_tr = [r[3] for r in sub_tr if r[2] and r[3]]
             ups_te = [r[3] for r in sub_te if r[2] and r[3]]
             lean = 0
+            upsh = [round(100 * sum(1 for x in ups_te if x > 0) / len(ups_te)), len(ups_te)] if len(ups_te) >= 10 else None   # share of big moves that went up, newest data
             if len(ups_tr) >= 25 and len(ups_te) >= 25:
                 u1, u2 = sum(1 for x in ups_tr if x > 0) / len(ups_tr), sum(1 for x in ups_te if x > 0) / len(ups_te)
                 lean = 1 if (u1 >= 0.58 and u2 >= 0.58) else -1 if (u1 <= 0.42 and u2 <= 0.42) else 0
-            good.append((z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean))
+            good.append((z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean, upsh))
         good.sort(reverse=True)
         good = [x for x in good if "recent_big" not in x[1]][:8] + [x for x in good if "recent_big" in x[1]][:2]   # recent_big only restates momentum: shown, never listed
-        for z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean in good:
+        for z1, name, m, n1, p1, l1, n2, p2, l2, ok, lean, upsh in good:
             lt = {1: " (leans up)", -1: " (leans down)", 0: ""}[lean]
             md.append(f"| {name} | {n1} | {p1 * 100:.1f}% | {l1:.2f}x | {n2} | {p2 * 100:.1f}% | {l2:.2f}x | {'**ACCEPTED**' if ok else 'rejected'}{lt} |")
             print(f"     {f} {name}: older n={n1} {p1 * 100:.1f}% lift {l1:.2f} | newest n={n2} {p2 * 100:.1f}% lift {l2:.2f} => {'ACCEPTED' if ok else 'rejected'}{lt}")
             if ok and "recent_big" not in name and len(rec["rules"]) < 4 and not any((m & r["mask"]) == r["mask"] for r in rec["rules"]):
-                rec["rules"].append({"conds": name.split(" + "), "mask": m, "p": round(p2 * 100, 1), "base": round(b_te * 100, 1), "lift": round(l2, 2), "n": n2, "lean": lean})
+                rec["rules"].append({"conds": name.split(" + "), "mask": m, "p": round(p2 * 100, 1), "base": round(b_te * 100, 1), "lift": round(l2, 2), "n": n2, "lean": lean, "up": upsh})
         if not good:
             md.append("| none | | | | | | | no condition was clearly more likely on the older data |")
             print(f"{f}: no precursor stood out on the older data (normal chance {b_tr * 100:.1f}%)")
@@ -1933,10 +1934,28 @@ def mv_pre_row(x):
     r, rule = x
     a = r["atr"]
     lean = rule.get("lean", 0)
-    lt = {1: "Leans up", -1: "Leans down", 0: "Direction unclear"}[lean]
     why = "; ".join(PC_TXT[c] for c in rule["conds"])
+    hist = f' A big move followed {rule["p"]}% of the time on recent data, against {rule["base"]}% normally (n={rule["n"]}).'
+    if lean:
+        head = {1: "Leans up", -1: "Leans down"}[lean]
+        extra = ""
+    else:
+        # The study validated that a big move is likely, not which way. Give the two levels that decide it, plus a weak tilt from this asset's own trend.
+        sc = r.get("score") or 0
+        tilt = "up" if sc >= 0.5 else "down" if sc <= -0.5 else None
+        head = "Big move likely, two-way" + (f" (weak tilt {tilt})" if tilt else "")
+        extra = ""
+        up = rule.get("up")
+        if up:
+            extra += f' In past setups of this kind, {up[0]}% of the big moves went up and {100 - up[0]}% down (n={up[1]}), so history does not pick a side.'
+        pv = r.get("piv")
+        if pv and len(pv) >= 3:
+            lv = lambda v: mv_price(dict(r, price=v))
+            extra += f'<br>Levels to watch: a close above {lv(pv[1])} points up, below {lv(pv[2])} points down.'
+        if tilt:
+            extra += f'<br>The tilt comes from this asset&#39;s own recent trend and position (pattern score {sc:+.1f}). It is not validated.'
     return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
-            f'<td>{lt}<div class="mut">{esc(why)}. A big move followed {rule["p"]}% of the time on recent data, against {rule["base"]}% normally (n={rule["n"]}).</div></td>'
+            f'<td>{head}<div class="mut">{esc(why)}.{hist}{extra}</div></td>'
             f'<td class="n">&plusmn;{a:.1f}%</td></tr>')
 
 
@@ -2727,10 +2746,10 @@ def mv_panel(f):
     h3 = '<tr><th>Asset</th><th>Why</th><th class="n">Typical bar</th></tr>'
     prebox = ""
     if pre_rules:
-        pu_, pd2, pn = [x for x in pre if x[1].get("lean") == 1], [x for x in pre if x[1].get("lean") == -1], [x for x in pre if not x[1].get("lean")]
+        pu_, pd2, pn = [x for x in pre if x[1].get("lean") == 1], [x for x in pre if x[1].get("lean") == -1], sorted([x for x in pre if not x[1].get("lean")], key=lambda x: -abs(x[0].get("score") or 0))
         prebox = (f'<p class="mut">Likely next big mover: {EV_THR[f]}% or more within {PC_H} bars, judged from what came before past big moves.</p>'
                   f'<h4 class="up">Potential gainers</h4>{mv_table(pu_, mv_pre_row, h3)}<h4 class="down">Potential losers</h4>{mv_table(pd2, mv_pre_row, h3)}'
-                  f'<h4>Big move likely, direction unclear</h4>{mv_table(pn, mv_pre_row, h3)}')
+                  f'<h4>Big move likely, direction not proven: watch both levels</h4>{mv_table(pn, mv_pre_row, h3)}')
     if rules:
         eu, ed = [x for x in evs if x[2] > 0], [x for x in evs if x[2] < 0]
         evbox = (f'<p class="mut">Big move: {EV_THR[f]}% or more in one {esc(label)} bar.</p><h4 class="up">Potential gainers</h4>{mv_table(eu, mv_ev_row, h2)}'
