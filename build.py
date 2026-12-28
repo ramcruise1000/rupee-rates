@@ -434,6 +434,9 @@ def mood_label_g(s, kind):
     return mood_label(s)
 
 
+MOOD_SPREAD = 1.4   # see mood_g
+
+
 def mood_g(closes, tf):
     """(score, components) from closes (oldest first) or None. Volatility-normalised, own method."""
     p = GTFS[tf]
@@ -453,7 +456,9 @@ def mood_g(closes, tf):
     r = math.log(last / closes[-p["ret"] - 1])
     comps[f"Short-term return (last {p['ret_txt']}, volatility-adjusted)"] = clip(50 + 15 * r / (rl * p["ret"] ** 0.5))
     comps["Calm vs turbulent (recent vs normal volatility, inverted)"] = clip(50 - 50 * (rv / rl - 1))
-    return mean(list(comps.values())), comps
+    # Averaging four parts squeezes the result towards 50 (on simulated prices a score of 80 or more came up in 0.2% of cases, below 20 in 1.5%),
+    # so the extreme zones stayed empty even in lively markets. Stretch around the typical value so the zones mark roughly the top and bottom 5%.
+    return clip(50 + MOOD_SPREAD * (mean(list(comps.values())) - 51)), comps
 
 
 def build_mood_g(pts, tf, kind):
@@ -1310,7 +1315,7 @@ def mood_card_tile(name, href, key, m, kind="mood", grp=""):
 GSUM_NOTE = ('<p class="mut">Every market, commodity, currency, coin and (while their market is open) Indian and US stock is scored from its own price history. For gold, oil, gas, copper and currencies the score '
              'is trend strength: extreme greed means a very strong uptrend, extreme fear a very weak one. The overall index above averages only India, US futures, '
              'world indices and crypto. The "Crypto Fear &amp; Greed" line is a separate published index (alternative.me), so it can differ from the coin scores. '
-             'Our own estimates, not advice.</p>')
+             'Scores are stretched so that extreme greed and extreme fear mark roughly the top and bottom 5% of readings. Our own estimates, not advice.</p>')
 
 
 def gsum_html(ents):
@@ -1356,13 +1361,16 @@ function up(pane){
  pane.querySelectorAll('a.mc[data-kind]').forEach(function(c){var k=c.getAttribute('data-kind');
   var v=parseFloat((c.querySelector('.mv')||{}).textContent);if(v!==v)return;
   es.push({n:c.querySelector('.mn').textContent,h:c.getAttribute('href'),g:c.getAttribute('data-g')||'',s:Math.round(v),k:k});});
- var fresh=CM&&CM.t&&(Date.now()/1000-CM.t)<2700;
- ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){if(r[5]!=='Crypto'&&!(fresh&&CM.open&&CM.open[r[5]]))return;es.push({n:r[0],h:r[1],g:r[2],s:Math.round(r[4]),k:r[3]});});
+ var fresh=CM&&CM.t&&(Date.now()/1000-CM.t)<2700,cn=0,hid=0;
+ ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){if(r[5]!=='Crypto'&&!(fresh&&CM.open&&CM.open[r[5]])){hid++;return;}cn++;es.push({n:r[0],h:r[1],g:r[2],s:Math.round(r[4]),k:r[3]});});
+ var tm=CM&&CM.t?new Date(CM.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+ var more=cn?' ('+cn+' stocks and coins checked live, last update '+tm+')':'';
+ if(CM&&hid&&!fresh)more+=' Stock scores are more than 45 minutes old, so they stay hidden until the next live refresh.';
  var m=es.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
  function sel(f){return es.filter(f);}
  var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
  var top=a===null?'':'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span></div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets (India, US futures, world indices, crypto). Our own estimate.</div></div>';
- box.innerHTML=top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(sel(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed on this time frame.')+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(sel(function(e){return e.s<20;}).sort(u),'No market is in extreme fear on this time frame.')+'</div></div>'+NOTE;
+ box.innerHTML=top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(sel(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed on this time frame.'+more)+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(sel(function(e){return e.s<20;}).sort(u),'No market is in extreme fear on this time frame.'+more)+'</div></div>'+NOTE;
 }
 function all(){document.querySelectorAll('.mf').forEach(up);}
 function ld(){fetch('__CM__?v='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(d){CM=d;all();}}).catch(function(){});}
