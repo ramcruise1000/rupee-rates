@@ -589,7 +589,7 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 .mc{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--card)}
 .mc.off{opacity:.55}.mc .mn{font-weight:600;font-size:.92rem;line-height:1.25;min-height:2.3em}.mc .ms{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .mc .mv{font-size:2rem;font-weight:800;line-height:1.1}.mc .ml{font-size:.85rem;font-weight:600}
-.gx{margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gxh{font-weight:700;font-size:1.05rem}.gxs{font-size:1.5rem;font-weight:800;margin-left:8px}
+.gx{margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gxh{font-weight:700;font-size:1.05rem}.mdl{display:inline-block;margin-left:12px;font-size:.85rem;font-weight:600;color:var(--acc,#0b6e4f);text-decoration:underline}.gxs{font-size:1.5rem;font-weight:800;margin-left:8px}
 .gcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}@media(max-width:560px){.gcols{grid-template-columns:1fr}}
 .gcol{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.gcol h3{margin:.2em 0 .4em;font-size:1.05rem}.gcol h4{margin:1em 0 .3em;font-size:.92rem}
 .gg1 h3{color:#0b8a4a}.gf1 h3{color:#c0392b}.gcol ul{list-style:none;margin:0;padding:0;max-height:24em;overflow-y:auto}.gcol li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
@@ -1340,7 +1340,7 @@ def gsum_html(ents):
     f_lean = sorted([e for e in es if 20 <= e[4] < 40], key=lambda e: e[4])
     top = ""
     if avg is not None:
-        top = (f'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">{avg:.0f} &middot; {esc(mood_label(avg))}</span></div>'
+        top = (f'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">{avg:.0f} &middot; {esc(mood_label(avg))}</span> <a href="#mood-details" class="mdl">Details of Global Market Mood for different segments</a></div>'
                f'<div class="mbar"><i class="mk" style="left:{clip(avg):.0f}%"></i></div>'
                f'<div class="mut">Average of {len(mood)} markets (India, US futures, world indices, crypto). Our own estimate.</div></div>')
     return (top + '<div class="gcols">'
@@ -1356,6 +1356,11 @@ function lab(s){return s<20?'Extreme Fear':s<40?'Fear':s<60?'Neutral':s<80?'Gree
 function li(e){return '<li><a href="'+E(e.h)+'"><span class="gn">'+E(e.n)+'</span> <span class="gg">'+E(e.g)+'</span></a><b>'+Math.round(e.s)+'</b></li>';}
 function ls(a,no){return a.length?'<ul>'+a.map(li).join('')+'</ul>':'<p class="mut">'+no+'</p>';}
 var CM=null,NOTE=__NOTE__;
+var MDO=false;
+function mdl(){return '<a href="#mood-details" class="mdl" aria-expanded="'+(MDO?'true':'false')+'">'+(MDO?'Hide details of':'Details of')+' Global Market Mood for different segments</a>';}
+function mdset(){document.querySelectorAll('.mdet').forEach(function(d){d.hidden=!MDO;});}
+document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('.mdl');if(!a)return;ev.preventDefault();MDO=!MDO;mdset();all();if(MDO){var d=document.querySelector('.mdet');if(d&&d.scrollIntoView)d.scrollIntoView({behavior:'smooth',block:'start'});}});
+if(location.hash==='#mood-details'){MDO=true;}
 var SEG='all',CHIPS=[['all','All'],['India','India'],['FO','India F&O'],['US','US'],['Crypto','Crypto'],['Global','Global']];
 function sg(g){return /India/.test(g)?'India':/^US/.test(g)?'US':/Crypto/.test(g)?'Crypto':'Global';}
 function inseg(e){return SEG==='all'||(SEG==='FO'?e.fo:e.sg===SEG);}
@@ -1376,9 +1381,10 @@ function up(pane){
  var m=vis.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
  var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
  var chips='<div class="chips gch">'+CHIPS.map(function(c){return '<button type="button" data-s="'+c[0]+'"'+(c[0]===SEG?' class="on"':'')+'>'+c[1]+'</button>';}).join('')+'</div>';
- var top=a===null?'':'<div class="gx"><div class="gxh">'+(SEG==='all'?'Global Market Mood':'Market mood: '+E(CHIPS.filter(function(c){return c[0]===SEG;})[0][1]))+' <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span></div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets'+(SEG==='all'?' (India, US futures, world indices, crypto)':' in this segment')+'. Our own estimate.</div></div>';
+ var top=a===null?'':'<div class="gx"><div class="gxh">'+(SEG==='all'?'Global Market Mood':'Market mood: '+E(CHIPS.filter(function(c){return c[0]===SEG;})[0][1]))+' <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span> '+mdl()+'</div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets'+(SEG==='all'?' (India, US futures, world indices, crypto)':' in this segment')+'. Our own estimate.</div></div>';
  box.innerHTML=chips+top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(vis.filter(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed here.'+more)+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(vis.filter(function(e){return e.s<20;}).sort(u),'No market is in extreme fear here.'+more)+'</div></div>'+NOTE;
 }
+mdset();
 document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.gch button');if(!b)return;SEG=b.getAttribute('data-s');all();});
 function all(){document.querySelectorAll('.mf').forEach(up);}
 function ld(){fetch('__CM__?v='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(d){CM=d;all();}}).catch(function(){});}
@@ -1431,7 +1437,7 @@ def mood_hero(moods, fng):
         ents += [(e[0], e[1], e[2] + ("" if mood_open(e[5]) else " (market closed)"), e[3], e[4]) for e in coin_moods(tf)]
         panes += (f'<div class="mf" data-tf="{tf}"{"" if tf == "daily" else " hidden"}>'
                   f'<div class="gsum">{gsum_html(ents)}</div>'
-                  f'<p class="mut">{esc(MF_NOTE[tf])}</p><div class="mgrid">{cards}</div></div>')
+                  f'<div class="mdet" id="{"mood-details" if tf == "daily" else "mood-details-" + tf}" hidden><p class="mut">{esc(MF_NOTE[tf])}</p><div class="mgrid">{cards}</div></div></div>')
     js = ("<script>(function(){var t=document.querySelectorAll('.mtab'),p=document.querySelectorAll('.mf');"
           "function show(k){t.forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-tf')===k?'true':'false');});"
           "p.forEach(function(x){x.hidden=x.getAttribute('data-tf')!==k;});try{localStorage.setItem('mf',k);}catch(e){}}"
