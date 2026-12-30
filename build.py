@@ -561,7 +561,7 @@ def collect_globals():
 CSS = """
 :root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
 @media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
-html{scroll-behavior:smooth}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3{margin:.4em 0;font-size:1rem}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+html{scroll-behavior:smooth}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.sf{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
@@ -2683,7 +2683,19 @@ def jr_fragment(now):
     summ = ("No trade has finished yet." if not a["n"] else
             f'{a["n"]} finished: {round(a["win"] * 100)}% moved the right way, average {a["avg"]:+.2f}R, total {a["tot"]:+.1f}R '
             f'({a["tgt"]} hit target, {a["stp"]} stopped out). {a["open"]} still open.')
-    return (f'<p><b>{summ}</b></p><p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
+    days = {}
+    for dk in sorted(JR):
+        for e in JR[dk]:
+            if e["st"] in ("stop", "target", "time"):
+                days.setdefault(dk, []).append([dk, e["f"], e["g"], e["R"]])
+    flat = [x for v in days.values() for x in v]
+    daily = (f'<h3>Day by day</h3><p class="mut">Accuracy and reward for risk for every day, by the day each trade was opened. Pick a market and a time frame.</p>'
+             f'<div class="tc jf"><span class="mut">Market</span> <button data-m="all" class="on">All</button><button data-m="India">India</button><button data-m="US">US</button>'
+             f'<button data-m="Crypto">Crypto</button><button data-m="Global">Global</button></div>'
+             f'<div class="tc jf"><span class="mut">Time frame</span> <button data-t="all" class="on">All</button>'
+             + "".join(f'<button data-t="{f}">{esc(FL[f])}</button>' for f in LRN_WIN) + '</div>'
+             f'<div id="jrd" data-d="{esc(json.dumps(flat, separators=(",", ":")))}"></div>')
+    return (f'<p><b>{summ}</b></p>{daily}<p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
             f'+1.5R means the target was hit, -1R the stop. Results use prices seen at each refresh (every 15 minutes at best), so a quick spike through a level can be missed. '
             f'No costs, slippage or taxes are included. A trade is closed after {LRN_H} bars if neither level was reached.</p>'
             f'<h3>Accuracy by source</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_s}</tbody></table></div>'
@@ -2709,10 +2721,19 @@ def jr_write(now):
 
 
 def journal_page(today):
-    body = (f'<h1>Signal journal</h1><p class="mut">Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
+    body = (f'<h1>Signal journal</h1><style>.jf button{{font:inherit;font-size:.85rem;padding:4px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}}.jf button.on{{background:var(--acc);color:#fff;border-color:var(--acc)}}</style><p class="mut">Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
             f'Nothing is deleted or edited afterwards, so this is an honest record of how the signals actually did. It is a statistical record, not advice or a promise of future results.</p>'
             f'<div id="jr">{jr_fragment(datetime.now(timezone.utc))}</div>'
-            f'<script>(function(){{var b="{esc(url(""))}";function l(){{if(document.hidden)return;fetch(b+"journal/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{document.getElementById("jr").innerHTML=h}}).catch(function(){{}})}}setInterval(l,120000)}})();</script>'
+            f'''<script>(function(){{var b="{esc(url(""))}",M="all",T="all",J=document.getElementById("jr");
+function R(){{var d=document.getElementById("jrd");if(!d)return;var a=[];try{{a=JSON.parse(d.getAttribute("data-d"))}}catch(e){{}}
+J.querySelectorAll("[data-m]").forEach(function(x){{x.className=x.getAttribute("data-m")===M?"on":""}});J.querySelectorAll("[data-t]").forEach(function(x){{x.className=x.getAttribute("data-t")===T?"on":""}});
+var g={{}};a.forEach(function(x){{if((M==="all"||x[2]===M)&&(T==="all"||x[1]===T))(g[x[0]]=g[x[0]]||[]).push(x[3])}});
+var ks=Object.keys(g).sort().reverse().slice(0,60),h="";
+ks.forEach(function(k){{var v=g[k],n=v.length,w=v.filter(function(r){{return r>0}}),l=v.filter(function(r){{return r<=0}}),sw=w.reduce(function(s,r){{return s+r}},0),sl=-l.reduce(function(s,r){{return s+r}},0),tot=sw-sl;
+h+="<tr><td>"+k+"</td><td class='n'>"+n+"</td><td class='n'>"+Math.round(w.length/n*100)+"%</td><td class='n'>"+(tot/n>=0?"+":"")+(tot/n).toFixed(2)+"R</td><td class='n'>"+(tot>=0?"+":"")+tot.toFixed(1)+"R</td><td class='n'>"+(w.length&&l.length&&sl?(sw/w.length/(sl/l.length)).toFixed(2):"n/a")+"</td></tr>"}});
+d.innerHTML=ks.length?"<div class='lst'><table><thead><tr><th>Day</th><th class='n'>Finished</th><th class='n'>Right way</th><th class='n'>Average</th><th class='n'>Total</th><th class='n'>Avg win / avg loss</th></tr></thead><tbody>"+h+"</tbody></table></div>":"<p class='mut'>No finished trades for this choice yet.</p>"}}
+J.addEventListener("click",function(e){{var x=e.target.closest("button");if(!x)return;if(x.hasAttribute("data-m"))M=x.getAttribute("data-m");else if(x.hasAttribute("data-t"))T=x.getAttribute("data-t");else return;R()}});
+function l(){{if(document.hidden)return;fetch(b+"journal/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{J.innerHTML=h;R()}}).catch(function(){{}})}}R();setInterval(l,120000)}})();</script>'''
             f'<p class="note"><strong>Disclaimer:</strong> {esc(DISC_MARKET)}</p>')
     return page(f"Signal journal - {SITE}", "Every Movers signal with entry, stop, target and result, tracked automatically.", "journal/", body, today)
 
@@ -3300,8 +3321,61 @@ if(!e.target.closest("a"))t.classList.toggle("open")});
 ap();setInterval(function(){if(document.hidden)return;fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})},60000)})();</script>""" % url("")
 
 
+SF_FR = (("15m", "15 min"), ("1h", "1 hour"), ("4h", "4 hours"), ("1d", "Today"))
+
+
+def search_json():
+    """Everything the stock check box needs: for each asset, per time frame, its move, volume, pattern and whether that pattern is winning."""
+    sig = {f: {r["key"]: r["sig_dir"] for r in lrn_signals(f)} for f, _ in SF_FR}
+    out = {}
+    for f, _ in SF_FR:
+        for key, r in ROWS.get(f, {}).items():
+            if not r.get("price"):
+                continue
+            a = out.setdefault(key, {"n": r["name"], "s": r.get("sym") or "", "g": r["g"], "fo": 1 if r.get("fo") else 0,
+                                     "u": url(r["slug"] + "-today/") if r.get("slug") else "", "f": {}})
+            pat = r.get("pat") or "none"
+            e = {"st": ""}
+            rec = (LRN.get(f) or {}).get(r["g"])
+            if rec and rec["var"].get(pat) and MV_PAT.get(pat, MV_PAT["none"])[1]:
+                e = lrn_eval(rec["var"][pat], rec.get("bars", 10), False)
+            a["f"][f] = [mv_price(r), round(r["ret1"], 2) if r.get("ret1") is not None else None, round(r["z"], 1) if r.get("z") is not None else None,
+                         round(r["volr"], 1) if r.get("volr") else None, pat, e["st"], round(e.get("win", 0) * 100), e.get("n", 0), sig[f].get(key, 0), r.get("t") or 0]
+    return json.dumps({"p": {k: [v[0], v[1]] for k, v in MV_PAT.items()}, "fr": SF_FR, "t": MV["intra"], "a": list(out.values())}, separators=(",", ":"))
+
+
+def sf_html():
+    return ('<aside class="sf" id="sf"><h3>Check a stock or coin</h3><input id="sfq" type="search" placeholder="Type a name, e.g. TCS or Bitcoin" autocomplete="off">'
+            '<ul id="sfs"></ul><div id="sfr"><p class="mut">Type a name to see its momentum on 15 min, 1 hour, 4 hours and today, and whether a winning pattern is signalling.</p></div></aside>')
+
+
+def sf_js():
+    return """<script>(function(){var s=document.getElementById("sf"),q=document.getElementById("sfq"),ul=document.getElementById("sfs"),r=document.getElementById("sfr"),D=null,b="__B__",ld=0;
+function get(cb){if(D&&Date.now()-ld<300000)return cb();fetch(b+"movers/search.json?v="+Date.now()).then(function(x){return x.json()}).then(function(j){D=j;ld=Date.now();cb()}).catch(function(){r.innerHTML="<p class='mut'>The search data is not available yet. It fills in after the next live refresh.</p>"})}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function sug(){var v=q.value.trim().toLowerCase();ul.innerHTML="";if(v.length<1)return;get(function(){var m=D.a.filter(function(a){return a.n.toLowerCase().indexOf(v)>=0||a.s.toLowerCase().indexOf(v)>=0});
+m.sort(function(a,c){return (a.n.toLowerCase().indexOf(v)===0?0:1)-(c.n.toLowerCase().indexOf(v)===0?0:1)});
+ul.innerHTML=m.slice(0,8).map(function(a){return "<li data-i='"+D.a.indexOf(a)+"'>"+esc(a.n)+" <span class='mut'>"+esc(a.g)+"</span></li>"}).join("")||"<li class='mut'>Not in the scan list</li>"})}
+function pc(x){return x==null?"n/a":(x>0?"+":"")+x.toFixed(2)+"%"}
+function show(a){ul.innerHTML="";var up=0,dn=0,h="<h4>"+(a.u?"<a href='"+a.u+"'>"+esc(a.n)+"</a>":esc(a.n))+" <span class='mut'>"+esc(a.g)+"</span></h4>",sigs=[];
+D.fr.forEach(function(fr){var e=a.f[fr[0]];if(!e)return;var z=e[2],rt=e[1],ab=z==null?0:Math.abs(z),str=ab>=2?"strong":ab>=1?"moderate":"quiet",dir=rt>0?"up":rt<0?"down":"flat";
+if(str!=="quiet"){if(rt>0)up++;else if(rt<0)dn++}
+var stale=a.g!=="Crypto"&&e[9]&&Date.now()/1000-e[9]>10800;
+var pt=D.p[e[4]]||["No clear pattern",0],ps;
+if(!pt[1])ps="No clear pattern right now.";else if(e[8]){ps="<b>"+(e[8]>0?"Signal: up":"Signal: down")+".</b> "+esc(pt[0])+" has been winning lately ("+e[6]+"% right way in "+e[7]+" cases).";sigs.push(fr[1]+": "+(e[8]>0?"up":"down"))}
+else if(e[5]==="fail")ps=esc(pt[0])+" is failing lately ("+e[6]+"% right way), so no signal.";else ps=esc(pt[0])+": no proven record yet, so no signal.";
+h+="<div class='sfr'><b>"+fr[1]+"</b>"+(stale?" <span class='mut'>(last session)</span>":"")+"<br>"+esc(e[0])+" <span class='tp'>"+pc(rt)+"</span><div class='mut'>"+str.charAt(0).toUpperCase()+str.slice(1)+" move "+dir+(z!=null?" ("+(z>0?"+":"")+z+" normal swings)":"")+(e[3]?", volume "+e[3]+"x normal":"")+"</div><div>"+ps+"</div></div>"});
+var tilt=up>dn?"Momentum tilts up":dn>up?"Momentum tilts down":"No clear momentum tilt";
+h=h.replace("</h4>","</h4><p><b>"+tilt+"</b> ("+up+" up, "+dn+" down of the time frames with a notable move). "+(sigs.length?"Winning-pattern signals: "+sigs.join(", ")+".":"No winning-pattern signal right now.")+"</p>");
+r.innerHTML=h+"<p class='mut'>Based on our own replay of recent bars. A statistical record, not advice or a forecast.</p>"}
+q.addEventListener("input",sug);q.addEventListener("keydown",function(e){if(e.key==="Enter"){var l=ul.querySelector("li[data-i]");if(l)show(D.a[+l.getAttribute("data-i")])}});
+ul.addEventListener("click",function(e){var l=e.target.closest("li[data-i]");if(l)show(D.a[+l.getAttribute("data-i")])});
+s.querySelector("h3").addEventListener("click",function(){s.classList.toggle("open")})})();</script>""".replace("__B__", url(""))
+
+
 def write_movers_fragments(frames=None):
     write("movers/trend.html", trend_html())
+    write("movers/search.json", search_json())
     for f in (frames or [x[0] for x in MV_FRAMES]):
         write(f"movers/{f}.html", mv_panel(f))
 
@@ -3383,6 +3457,8 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
           ("Rates", "rates", bool(fx))]
     jump = '<nav class="jn" aria-label="Jump to a section">' + "".join(f'<a href="#{i}">{esc(n)}</a>' for n, i, ok in jl if ok) + f'<a href="{url("journal/")}">Signal journal</a></nav>'
     trend = (f'<aside class="trend" id="trend">{trend_html()}</aside>{trend_js()}') if movers_on() and ROWS.get("15m") else ""
+    if movers_on() and ROWS.get("15m"):
+        trend += sf_html() + sf_js()
     body = f"""<h1 class="hm">Global Market Mood Index</h1>
 {jump}{trend}<div id="mood">{hero}</div>{movers_html()}{fo_html()}<div id="moodtable">{sections}</div><h2 id="prices" style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
