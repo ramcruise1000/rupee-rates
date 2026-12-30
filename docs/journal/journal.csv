@@ -5,4 +5,4 @@ id,opened_ist,time_frame,market,asset,source,pattern,direction,entry,stop,target
 2026-12-30-4,2026-12-30 02:30,15m,US,Walmart,pattern,Uptrend with rising volume while volatility is falling,buy,124.61,124.394169,124.933746,void,2026-12-30 12:00,,,0.0,0.0
 2026-12-30-5,2026-12-30 02:30,15m,US,Palantir,pattern,Uptrend with rising volume while volatility is falling,buy,208.53,207.807631,209.613554,void,2026-12-30 12:00,,,0.0,0.0
 2026-12-30-6,2026-12-30 11:32,15m,India,Godrej Consumer,pattern,Overextended rally (RSI above 75),sell,850.55,854.08567,845.246495,time,2026-12-30 12:18,846.6,1.12,1.12,0.0
-2026-12-30-7,2026-12-30 11:30,1h,Crypto,YGG,pattern,Overextended rally (RSI above 75) while volatility is falling,sell,0.018163,0.018371,0.017852,open,,,,0.0,0.0
+2026-12-30-7,2026-12-30 11:30,1h,Crypto,YGG,pattern,Overextended rally (RSI above 75) while volatility is falling,sell,0.018163,0.018371,0.017852,open,,,,0.0,-0.28
