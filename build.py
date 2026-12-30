@@ -2679,13 +2679,13 @@ def jr_trades(es, FL, running=False):
             state = (f'<b>{esc(JR_ST[e["st"]])}</b>' + ("" if e["R"] is None else f' <b>{e["R"]:+.2f}R</b>') +
                      ("" if e["px1"] is None else f'<div class="mut">out {esc(jr_price(e, e["px1"]))}</div>'))
         why = e.get("why") or f'Pattern: {e["pat"]}.'
-        rows += (f'<tr><td>{esc(t0.strftime("%d %b %H:%M"))}<div class="mut">{esc(FL[e["f"]])}</div></td>'
+        rows += (f'<tr data-g="{esc(e["g"])}"><td>{esc(t0.strftime("%d %b %H:%M"))}<div class="mut">{esc(FL[e["f"]])}</div></td>'
                  f'<td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut"><b>{"Winning pattern" if e["src"] == "pattern" else "Big-move study"}:</b> {esc(e["pat"])}</div>'
                  f'<div class="mut">{esc(why)}</div></td>'
                  f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b><div class="mut">Entry {esc(jr_price(e, e["px"]))}<br>Stop {esc(jr_price(e, e["stop"]))}<br>Target {esc(jr_price(e, e["tgt"]))}</div></td>'
                  f'<td>{state}</td></tr>')
     return ('<div class="lst"><table><thead><tr><th>Opened (IST)</th><th>Asset and logic</th><th>Trade</th><th>State</th></tr></thead>'
-            f'<tbody>{rows}</tbody></table></div>')
+            f'<tbody>{rows}</tbody></table></div><p class="mut jn0" hidden>None for this market.</p>')
 
 
 def jr_dur(sec):
@@ -2710,12 +2710,12 @@ def jr_done(es, FL):
             res = f'<b class="{cls}">{e["R"]:+.2f}R</b><div class="mut">{mv:+.2f}% on the price</div>'
             ex = (f'{esc(jr_price(e, e["px1"]))}<div class="mut">{esc(t1.strftime("%d %b %H:%M"))}<br>{esc(JR_ST[e["st"]])}</div>')
         dur = jr_dur(e["t1"] - e["t0"]) if e["t1"] else ""
-        rows += (f'<tr><td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut">{esc(FL[e["f"]])}: {esc(e["pat"])}</div></td>'
+        rows += (f'<tr data-g="{esc(e["g"])}"><td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut">{esc(FL[e["f"]])}: {esc(e["pat"])}</div></td>'
                  f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b></td>'
                  f'<td>{esc(jr_price(e, e["px"]))}<div class="mut">{esc(t0.strftime("%d %b %H:%M"))}</div><div class="mut">stop {esc(jr_price(e, e["stop"]))}<br>target {esc(jr_price(e, e["tgt"]))}</div></td>'
                  f'<td>{ex}</td><td>{res}<div class="mut">held {esc(dur)}</div></td></tr>')
     return ('<div class="lst"><table><thead><tr><th>Asset</th><th>Side</th><th>Entry (price, time IST)</th><th>Exit (price, time IST)</th><th>Result</th></tr></thead>'
-            f'<tbody>{rows}</tbody></table></div>')
+            f'<tbody>{rows}</tbody></table></div><p class="mut jn0" hidden>None for this market.</p>')
 
 
 def jr_fragment(now):
@@ -2723,7 +2723,9 @@ def jr_fragment(now):
     if not es:
         return ('<p class="mut">The journal is empty so far. Every signal from a winning pattern, and every direction call from the big-move study, '
                 'is recorded here the moment it appears, with its entry price, stop, target and what happened next.</p>')
-    tot = jr_stat(es)
+    FL = {x[0]: x[1] for x in MV_FRAMES}
+    MK = ("all", "India", "US", "Crypto", "Global")
+    head = '<tr><th></th><th class="n">Finished</th><th class="n">Right way</th><th class="n">Average</th><th class="n">Total</th><th class="n">Profit factor</th></tr>'
 
     def srow(name, sub):
         s = jr_stat(sub)
@@ -2731,52 +2733,56 @@ def jr_fragment(now):
             return f'<tr><td>{esc(name)}</td><td class="n" colspan="5">{s["open"]} open, none finished yet</td></tr>'
         return (f'<tr><td>{esc(name)}</td><td class="n">{s["n"]}</td><td class="n">{round(s["win"] * 100)}%</td><td class="n">{s["avg"]:+.2f}R</td>'
                 f'<td class="n">{s["tot"]:+.1f}R</td><td class="n">{"n/a" if s["pf"] is None else f"{s['pf']:.2f}"}</td></tr>')
-    head = '<tr><th></th><th class="n">Finished</th><th class="n">Right way</th><th class="n">Average</th><th class="n">Total</th><th class="n">Profit factor</th></tr>'
-    FL = {x[0]: x[1] for x in MV_FRAMES}
-    by_f = "".join(srow(FL[f], [e for e in es if e["f"] == f]) for f in LRN_WIN if any(e["f"] == f for e in es))
-    by_g = "".join(srow(g, [e for e in es if e["g"] == g]) for g in ("India", "US", "Crypto", "Global") if any(e["g"] == g for e in es))
-    by_s = "".join(srow(n, [e for e in es if e["src"] == s]) for s, n in (("pattern", "Winning-pattern signals"), ("study", "Big-move study calls")) if any(e["src"] == s for e in es))
-    pats = {}
-    for e in es:
-        pats.setdefault(e["pat"], []).append(e)
-    by_p = "".join(srow(p, v) for p, v in sorted(pats.items(), key=lambda kv: -len(kv[1]))[:12])
-    ST = {"open": "Open", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "void": "Void (never scored)"}
-    a = tot
-    summ = ("No trade has finished yet." if not a["n"] else
-            f'{a["n"]} finished: {round(a["win"] * 100)}% moved the right way, average {a["avg"]:+.2f}R, total {a["tot"]:+.1f}R '
-            f'({a["tgt"]} hit target, {a["stp"]} stopped out). {a["open"]} still open.')
+
+    def acc(sub):
+        """Summary and accuracy tables for one market selection."""
+        a = jr_stat(sub)
+        summ = ("No trade has finished yet." if not a["n"] else
+                f'{a["n"]} finished: {round(a["win"] * 100)}% moved the right way, average {a["avg"]:+.2f}R, total {a["tot"]:+.1f}R '
+                f'({a["tgt"]} hit target, {a["stp"]} stopped out). {a["open"]} still open.')
+        by_f = "".join(srow(FL[f], [e for e in sub if e["f"] == f]) for f in LRN_WIN if any(e["f"] == f for e in sub))
+        by_s = "".join(srow(n, [e for e in sub if e["src"] == s_]) for s_, n in (("pattern", "Winning-pattern signals"), ("study", "Big-move study calls")) if any(e["src"] == s_ for e in sub))
+        pats = {}
+        for e in sub:
+            pats.setdefault(e["pat"], []).append(e)
+        by_p = "".join(srow(p_, v) for p_, v in sorted(pats.items(), key=lambda kv: -len(kv[1]))[:12])
+        tb = lambda t, rows: f'<h3>{t}</h3><div class="lst"><table><thead>{head}</thead><tbody>{rows or "<tr><td colspan=6 class=mut>Nothing yet.</td></tr>"}</tbody></table></div>'
+        return summ, tb("Accuracy by source", by_s) + tb("By time frame", by_f) + tb("By pattern", by_p)
     days = {}
     for dk in sorted(JR):
         for e in JR[dk]:
             if e["st"] in ("stop", "target", "time"):
                 days.setdefault(dk, []).append([dk, e["f"], e["g"], e["R"]])
     flat = [x for v in days.values() for x in v]
-    daily = (f'<h3>Day by day</h3><p class="mut">Accuracy and reward for risk for every day, by the day each trade was opened. Pick a market and a time frame.</p>'
-             f'<div class="tc jf"><span class="mut">Market</span> <button data-m="all" class="on">All</button><button data-m="India">India</button><button data-m="US">US</button>'
-             f'<button data-m="Crypto">Crypto</button><button data-m="Global">Global</button></div>'
+    tkey = (now + IST).strftime("%Y-%m-%d")
+    today = sorted(JR.get(tkey, []), key=lambda e: -e["t0"])
+    running = sorted([e for e in es if e["st"] == "open"], key=lambda e: -e["t0"])
+    sums, accs, tsums = "", "", ""
+    for m in MK:
+        sub = es if m == "all" else [e for e in es if e["g"] == m]
+        tsub = today if m == "all" else [e for e in today if e["g"] == m]
+        hid = "" if m == "all" else " hidden"
+        sm, tables = acc(sub)
+        ts = jr_stat(tsub)
+        tsm = ("No trade has finished today yet." if not ts["n"] else
+               f'{ts["n"]} finished today: {round(ts["win"] * 100)}% moved the right way, average {ts["avg"]:+.2f}R, total {ts["tot"]:+.1f}R.')
+        sums += f'<p data-am="{m}"{hid}><b>{sm}</b></p>'
+        tsums += f'<p data-am="{m}"{hid}><b>{tsm}</b> {len(tsub)} signals were triggered today in all.</p>'
+        accs += f'<div data-am="{m}"{hid}>{tables}</div>'
+    daily = (f'<h3>Day by day</h3><p class="mut">Accuracy and reward for risk for every day, by the day each trade was opened. It follows the market chosen at the top; pick a time frame here.</p>'
              f'<div class="tc jf"><span class="mut">Time frame</span> <button data-t="all" class="on">All</button>'
              + "".join(f'<button data-t="{f}">{esc(FL[f])}</button>' for f in LRN_WIN) + '</div>'
              f'<div id="jrd" data-d="{esc(json.dumps(flat, separators=(",", ":")))}"></div>')
-    tkey = (now + IST).strftime("%Y-%m-%d")
-    running = sorted([e for e in es if e["st"] == "open"], key=lambda e: -e["t0"])
-    today = sorted(JR.get(tkey, []), key=lambda e: -e["t0"])
-    ts = jr_stat(today)
-    tsum = ("No trade has finished today yet." if not ts["n"] else
-            f'{ts["n"]} finished today: {round(ts["win"] * 100)}% moved the right way, average {ts["avg"]:+.2f}R, total {ts["tot"]:+.1f}R.')
     prev = sorted((d for d in JR if d != tkey), reverse=True)[:60]
     sel = ('<select id="jrsel"><option value="">Choose a day</option>' + "".join(
         f'<option value="{d}">{esc(datetime.strptime(d, "%Y-%m-%d").strftime("%a %d %b %Y"))}: {len(JR[d])} trades</option>' for d in prev) + '</select>')
-    top = (f'<h2 id="running">Running now ({len(running)})</h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
-           f'and why the signal was issued.</p>{jr_trades(running[:60], FL, True)}{"<p class=mut>Showing the 60 newest of " + str(len(running)) + ".</p>" if len(running) > 60 else ""}'
-           f'<h2>Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))}</h2><p><b>{tsum}</b> {len(today)} signals were triggered today in all.</p>{jr_done(today, FL)}'
+    top = (f'<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
+           f'and why the signal was issued.</p>{jr_trades(running[:200], FL, True)}'
+           f'<h2>Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}'
            f'<h2>Previous days</h2><p class="mut">Pick a day to see every trade triggered that day: the stock, the entry price and time, the exit price and time, and the result.</p>{sel}<div id="jrday"></div>')
-    return (f'<p><b>{summ}</b></p>{top}{daily}<p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
+    return (f'{sums}{top}{daily}<p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
             f'+1.5R means the target was hit, -1R the stop. Results use prices seen at each refresh (every 15 minutes at best), so a quick spike through a level can be missed. '
-            f'No costs, slippage or taxes are included. A trade is closed after {LRN_H} bars if neither level was reached.</p>'
-            f'<h3>Accuracy by source</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_s}</tbody></table></div>'
-            f'<h3>By time frame</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_f}</tbody></table></div>'
-            f'<h3>By market</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_g}</tbody></table></div>'
-            f'<h3>By pattern</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_p}</tbody></table></div>'
+            f'No costs, slippage or taxes are included. A trade is closed after {LRN_H} bars if neither level was reached.</p>{accs}'
             f'<p class="mut">Last updated {esc(mv_stamp(now))}. Full history: <a href="{url("journal/journal.csv")}">journal.csv</a>.</p>')
 
 
@@ -2803,21 +2809,32 @@ def jr_write(now):
 
 
 def journal_page(today):
-    body = (f'<h1>Signal journal</h1><style>.jf button{{font:inherit;font-size:.85rem;padding:4px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}}.jf button.on{{background:var(--acc);color:#fff;border-color:var(--acc)}}</style><p class="mut">Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
+    chips = "".join(f'<button data-gm="{m}"{" class=on" if m == "all" else ""}>{"All markets" if m == "all" else m}</button>' for m in ("all", "India", "US", "Crypto", "Global"))
+    body = (f'<h1>Signal journal</h1><style>.jf button,.gf button{{font:inherit;font-size:.85rem;padding:4px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}}.jf button.on,.gf button.on{{background:var(--acc);color:#fff;border-color:var(--acc)}}.gf{{position:sticky;top:0;z-index:15;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}}</style>'
+            f'<p class="mut">Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
             f'Nothing is deleted or edited afterwards, so this is an honest record of how the signals actually did. It is a statistical record, not advice or a promise of future results.</p>'
+            f'<div class="gf"><span class="mut">Show my market:</span> {chips}</div>'
             f'<div id="jr">{jr_fragment(datetime.now(timezone.utc))}</div>'
-            f'''<script>(function(){{var b="{esc(url(""))}",M="all",T="all",J=document.getElementById("jr"),DAY="";
-function Y(){{var s=document.getElementById("jrsel");if(!s)return;if(DAY)s.value=DAY;if(!DAY)return;fetch(b+"journal/d/"+DAY+".html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{var z=document.getElementById("jrday");if(z)z.innerHTML=h}}).catch(function(){{}})}}
-J.addEventListener("change",function(e){{if(e.target.id==="jrsel"){{DAY=e.target.value;var z=document.getElementById("jrday");if(!DAY&&z)z.innerHTML="";Y()}}}});
+            f'''<script>(function(){{var b="{esc(url(""))}",M="all",T="all",J=document.getElementById("jr"),G=document.querySelector(".gf"),DAY="";
+try{{var sv=localStorage.getItem("jrm");if(sv)M=sv}}catch(e){{}}
+function F(){{G.querySelectorAll("[data-gm]").forEach(function(x){{x.className=x.getAttribute("data-gm")===M?"on":""}});
+J.querySelectorAll("tr[data-g]").forEach(function(r){{r.hidden=!(M==="all"||r.getAttribute("data-g")===M)}});
+J.querySelectorAll("[data-am]").forEach(function(x){{x.hidden=x.getAttribute("data-am")!==M}});
+J.querySelectorAll(".lst").forEach(function(w){{var rs=w.querySelectorAll("tr[data-g]");if(!rs.length)return;var k=0;rs.forEach(function(r){{if(!r.hidden)k++}});w.hidden=k===0;var n=w.nextElementSibling;if(n&&n.classList.contains("jn0"))n.hidden=k!==0;w.setAttribute("data-k",k)}});
+J.querySelectorAll(".cn").forEach(function(c){{var w=c.parentNode.nextElementSibling,k=0;while(w&&w.tagName!=="H2"){{if(w.classList&&w.classList.contains("lst")&&w.hasAttribute("data-k"))k=+w.getAttribute("data-k");w=w.nextElementSibling}}c.textContent="("+k+")"}})}}
 function R(){{var d=document.getElementById("jrd");if(!d)return;var a=[];try{{a=JSON.parse(d.getAttribute("data-d"))}}catch(e){{}}
-J.querySelectorAll("[data-m]").forEach(function(x){{x.className=x.getAttribute("data-m")===M?"on":""}});J.querySelectorAll("[data-t]").forEach(function(x){{x.className=x.getAttribute("data-t")===T?"on":""}});
+J.querySelectorAll("[data-t]").forEach(function(x){{x.className=x.getAttribute("data-t")===T?"on":""}});
 var g={{}};a.forEach(function(x){{if((M==="all"||x[2]===M)&&(T==="all"||x[1]===T))(g[x[0]]=g[x[0]]||[]).push(x[3])}});
 var ks=Object.keys(g).sort().reverse().slice(0,60),h="";
 ks.forEach(function(k){{var v=g[k],n=v.length,w=v.filter(function(r){{return r>0}}),l=v.filter(function(r){{return r<=0}}),sw=w.reduce(function(s,r){{return s+r}},0),sl=-l.reduce(function(s,r){{return s+r}},0),tot=sw-sl;
 h+="<tr><td>"+k+"</td><td class='n'>"+n+"</td><td class='n'>"+Math.round(w.length/n*100)+"%</td><td class='n'>"+(tot/n>=0?"+":"")+(tot/n).toFixed(2)+"R</td><td class='n'>"+(tot>=0?"+":"")+tot.toFixed(1)+"R</td><td class='n'>"+(w.length&&l.length&&sl?(sw/w.length/(sl/l.length)).toFixed(2):"n/a")+"</td></tr>"}});
 d.innerHTML=ks.length?"<div class='lst'><table><thead><tr><th>Day</th><th class='n'>Finished</th><th class='n'>Right way</th><th class='n'>Average</th><th class='n'>Total</th><th class='n'>Avg win / avg loss</th></tr></thead><tbody>"+h+"</tbody></table></div>":"<p class='mut'>No finished trades for this choice yet.</p>"}}
-J.addEventListener("click",function(e){{var x=e.target.closest("button");if(!x)return;if(x.hasAttribute("data-m"))M=x.getAttribute("data-m");else if(x.hasAttribute("data-t"))T=x.getAttribute("data-t");else return;R()}});
-function l(){{if(document.hidden)return;fetch(b+"journal/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{J.innerHTML=h;R();Y()}}).catch(function(){{}})}}R();setInterval(l,120000)}})();</script>'''
+function Y(){{var s=document.getElementById("jrsel");if(!s)return;if(DAY)s.value=DAY;if(!DAY)return;fetch(b+"journal/d/"+DAY+".html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{var z=document.getElementById("jrday");if(z){{z.innerHTML=h;F()}}}}).catch(function(){{}})}}
+function A(){{F();R()}}
+G.addEventListener("click",function(e){{var x=e.target.closest("[data-gm]");if(!x)return;M=x.getAttribute("data-gm");try{{localStorage.setItem("jrm",M)}}catch(e){{}}A()}});
+J.addEventListener("change",function(e){{if(e.target.id==="jrsel"){{DAY=e.target.value;var z=document.getElementById("jrday");if(!DAY&&z)z.innerHTML="";Y()}}}});
+J.addEventListener("click",function(e){{var x=e.target.closest("button[data-t]");if(!x)return;T=x.getAttribute("data-t");R()}});
+function l(){{if(document.hidden)return;fetch(b+"journal/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{J.innerHTML=h;A();Y()}}).catch(function(){{}})}}A();setInterval(l,120000)}})();</script>'''
             f'<p class="note"><strong>Disclaimer:</strong> {esc(DISC_MARKET)}</p>')
     return page(f"Signal journal - {SITE}", "Every Movers signal with entry, stop, target and result, tracked automatically.", "journal/", body, today)
 
