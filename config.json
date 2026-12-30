@@ -23,8 +23,14 @@
     {"name": "Wise", "url": "", "blurb": "Compare Wise's fee and exchange rate for your amount before you send.", "topics": ["currency"]},
     {"name": "Remitly", "url": "", "blurb": "See Remitly's current rate and delivery options for transfers to India.", "topics": ["currency"]},
     {"name": "Your broker referral", "url": "", "blurb": "Open a demat account through our partner link.", "topics": ["markets"]},
-    {"name": "Your crypto exchange referral", "url": "", "blurb": "Compare fees on a regulated Indian exchange.", "topics": ["crypto"]}
-  ],
+    {"name": "Your crypto exchange referral", "url": "", "blurb": "Compare fees on a regulated Indian exchange.", "topics": ["crypto"]},
+  {
+  "name": "TradingView",
+  "button": "Try TradingView",
+  "url": "https://in.tradingview.com/?aff_id=1178846",
+  "blurb": "Want live charts and alerts for any of these markets? Get TradingView.",
+  "topics": ["top", "charts"]
+}],
   "currencies": [
     {"code": "USD", "name": "US Dollar", "country": "the USA", "slug": "usa"},
     {"code": "AED", "name": "UAE Dirham", "country": "the UAE", "slug": "uae"},
