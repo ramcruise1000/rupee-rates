@@ -723,7 +723,10 @@ def page(title, desc, path, body, today, jsonld=None):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title><meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{esc(abs_url(path))}">
-<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="{esc(SITE)}"><meta property="og:url" content="{esc(abs_url(path))}">
+<meta property="og:title" content="{esc(SITE if not path else title)}"><meta property="og:description" content="{esc(desc)}">
+<meta property="og:image" content="{esc(abs_url("og.png"))}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(SITE if not path else title)}"><meta name="twitter:description" content="{esc(desc)}"><meta name="twitter:image" content="{esc(abs_url("og.png"))}">
 <style>{CSS}</style>{ads}{ld}</head><body>
 <header><a class="brand" href="{url('')}">{esc(SITE)}</a><nav>{navh}<a href="{url('about/')}">About</a><a href="{url('privacy/')}">Privacy</a></nav></header>
 <div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> <span id="live-t"></span>. Prices refresh automatically about every 15 minutes while each market is open; Indian indices only in Indian market hours; exchange rates daily.</div>
