@@ -2429,7 +2429,9 @@ def lrn_eval(x, bars, filt=False):
     neff = max(bars / LRN_H * 3, 1)   # assets move together, so the independent sample is far smaller than the number of rows
     t = m / (var / neff) ** 0.5
     win = (w_o + w_n) / n
-    st = "win" if (mo > 0 and mn_ > 0 and t >= (2.8 if filt else 2.3) and win >= 0.55) else ("fail" if ((m < 0 and t <= -1.0) or (mo < 0 and mn_ < 0)) else "open")
+    thin = bars < 40   # daily, weekly and four-hour windows hold only a handful of bars, mostly one market move, so they must clear a higher bar
+    need_t = (3.6 if filt else 3.2) if thin else (2.8 if filt else 2.3)
+    st = "win" if (mo > 0 and mn_ > 0 and t >= need_t and win >= (0.6 if thin else 0.55) and (n_n >= 20 or not thin)) else ("fail" if ((m < 0 and t <= -1.0) or (mo < 0 and mn_ < 0)) else "open")
     return {"st": st, "n": n, "win": win, "m": m, "mo": mo, "mn": mn_, "t": t}
 
 
@@ -2525,10 +2527,10 @@ def lrn_ledger_update(frames, now):
 
 def mv_sig_row(r):
     e, up, ld = r["sig_e"], r["sig_dir"] > 0, r.get("sig_ld")
-    live = f' Live check: {ld[1]} of {ld[0]} issued signals worked.' if ld and ld[0] else " No live signal of this kind has been scored yet."
+    live = f' Live record: {ld[1]} of {ld[0]} signals worked.' if ld and ld[0] else " Live record: none scored yet."
     return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
-            f'<td>{"Up" if up else "Down"}: {esc(lrn_label(r["sig_key"]))}<div class="mut">Recent record of this pattern on {esc(r["g"])}: '
-            f'moved the right way {round(e["win"] * 100)}% of {e["n"]} cases over {LRN_H} bars, average {e["m"]:+.2f} normal swings.{live}</div></td>'
+            f'<td>{esc(lrn_label(r["sig_key"]))}<div class="mut">Across {esc(r["g"])} assets this pattern was followed by a move '
+            f'{"up" if up else "down"} in {round(e["win"] * 100)}% of {e["n"]} recent cases.{live}</div></td>'
             f'<td class="n">{pct_html(r["ret1"])}</td></tr>')
 
 
@@ -2924,7 +2926,7 @@ def mv_study(r):
 
 def mv_mom_row(r):
     vol = f'{r["volr"]:.1f}x' if r["volr"] else "n/a"
-    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{esc(r["sym"])}</div>{('<div class="mut">' + esc(r["why"]) + '</div>') if r.get("why") else ""}{mv_study(r)}</td>'
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}{("" if r["g"] == "Global" else '<div class="mut">' + esc(r["sym"]) + '</div>')}{('<div class="mut">' + esc(r["why"]) + '</div>') if r.get("why") else ""}{mv_study(r)}</td>'
             f'<td class="n">{mv_price(r)}</td><td class="n">{pct_html(r["chg"])}</td><td class="n">{vol}</td></tr>')
 
 
@@ -3042,12 +3044,12 @@ def mv_panel(f):
     sigbox = ""
     if f in LRN_WIN:
         sg = lrn_signals(f)
-        h4 = '<tr><th>Asset</th><th>Winning pattern</th><th class="n">Move</th></tr>'
+        h4 = '<tr><th>Asset</th><th>Pattern now showing</th><th class="n">Today</th></tr>'
         su, sd = [r for r in sg if r["sig_dir"] > 0], [r for r in sg if r["sig_dir"] < 0]
         sigbox = (f'<h4>Signals from winning patterns</h4><p class="mut">Only patterns that won in both the older and the newest part of the last {LRN_WIN[f]} bars '
-                  f'are used. If none is winning on this time frame, no signal is issued. This is a statistical record, not a forecast.</p>'
-                  f'<h4 class="up">Likely up in the next {esc(label)} to {LRN_H} bars</h4>{mv_table(su, mv_sig_row, h4)}'
-                  f'<h4 class="down">Likely down</h4>{mv_table(sd, mv_sig_row, h4)}'
+                  f'are used. On short windows (4 hours, 1 day, 1 week) a pattern must also clear a stricter test, so signals there are rare. "Today" is the latest bar move; the signal is about the bars after it. This is a statistical record, not a forecast.</p>'
+                  f'<h4 class="up">Likely to rise over the next {LRN_H} bars</h4>{mv_table(su, mv_sig_row, h4)}'
+                  f'<h4 class="down">Likely to fall over the next {LRN_H} bars</h4>{mv_table(sd, mv_sig_row, h4)}'
                   + ("" if sg else '<p class="mut">No pattern is winning on this time frame right now, so no signal is issued. The scoreboard below shows what is being studied.</p>')
                   + lrn_board(f))
     stamp = MV["intra"] if f in MV_INTRA else MV["daily"]
