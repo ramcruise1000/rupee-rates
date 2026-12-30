@@ -2650,7 +2650,10 @@ def jr_stat(es):
 
 
 def jr_price(e, x):
-    return mv_price({"cur": ("\u20b9" if e["g"] == "India" else "$" if e["g"] in ("US", "Crypto") else ""), "price": x})
+    """Price with enough decimals that stop, entry and target stay distinguishable (currencies and small coins need 4 to 6)."""
+    cur = "\u20b9" if e["g"] == "India" else "$" if e["g"] in ("US", "Crypto") else ""
+    d = 2 if (e["g"] in ("India", "US") or x >= 10) else 4 if x >= 1 else 6
+    return f"{cur}{x:,.{d}f}"
 
 
 JR_ST = {"open": "Running", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "void": "Void (never scored)"}
@@ -2682,6 +2685,36 @@ def jr_trades(es, FL, running=False):
                  f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b><div class="mut">Entry {esc(jr_price(e, e["px"]))}<br>Stop {esc(jr_price(e, e["stop"]))}<br>Target {esc(jr_price(e, e["tgt"]))}</div></td>'
                  f'<td>{state}</td></tr>')
     return ('<div class="lst"><table><thead><tr><th>Opened (IST)</th><th>Asset and logic</th><th>Trade</th><th>State</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table></div>')
+
+
+def jr_dur(sec):
+    m = max(int(sec // 60), 0)
+    return f"{m} min" if m < 90 else f"{m // 60} h {m % 60:02d} min" if m < 2880 else f"{m // 1440} days"
+
+
+def jr_done(es, FL):
+    """Journal of finished trades: what was triggered, when, at what entry, when and where it ended, and the result."""
+    es = [e for e in es if e["st"] in ("stop", "target", "time", "void")]
+    if not es:
+        return '<p class="mut">No trade has finished yet.</p>'
+    rows = ""
+    for e in sorted(es, key=lambda e: -(e["t1"] or e["t0"])):
+        t0 = datetime.fromtimestamp(e["t0"], timezone.utc) + IST
+        t1 = datetime.fromtimestamp(e["t1"], timezone.utc) + IST if e["t1"] else None
+        if e["st"] == "void" or e["R"] is None:
+            res, ex = "<b>Void</b><div class='mut'>never scored</div>", '<span class="mut">n/a</span>'
+        else:
+            mv = e["d"] * (e["px1"] - e["px"]) / e["px"] * 100
+            cls = "up" if e["R"] > 0 else "down"
+            res = f'<b class="{cls}">{e["R"]:+.2f}R</b><div class="mut">{mv:+.2f}% on the price</div>'
+            ex = (f'{esc(jr_price(e, e["px1"]))}<div class="mut">{esc(t1.strftime("%d %b %H:%M"))}<br>{esc(JR_ST[e["st"]])}</div>')
+        dur = jr_dur(e["t1"] - e["t0"]) if e["t1"] else ""
+        rows += (f'<tr><td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut">{esc(FL[e["f"]])}: {esc(e["pat"])}</div></td>'
+                 f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b></td>'
+                 f'<td>{esc(jr_price(e, e["px"]))}<div class="mut">{esc(t0.strftime("%d %b %H:%M"))}</div><div class="mut">stop {esc(jr_price(e, e["stop"]))}<br>target {esc(jr_price(e, e["tgt"]))}</div></td>'
+                 f'<td>{ex}</td><td>{res}<div class="mut">held {esc(dur)}</div></td></tr>')
+    return ('<div class="lst"><table><thead><tr><th>Asset</th><th>Side</th><th>Entry (price, time IST)</th><th>Exit (price, time IST)</th><th>Result</th></tr></thead>'
             f'<tbody>{rows}</tbody></table></div>')
 
 
@@ -2735,8 +2768,8 @@ def jr_fragment(now):
         f'<option value="{d}">{esc(datetime.strptime(d, "%Y-%m-%d").strftime("%a %d %b %Y"))}: {len(JR[d])} trades</option>' for d in prev) + '</select>')
     top = (f'<h2 id="running">Running now ({len(running)})</h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
            f'and why the signal was issued.</p>{jr_trades(running[:60], FL, True)}{"<p class=mut>Showing the 60 newest of " + str(len(running)) + ".</p>" if len(running) > 60 else ""}'
-           f'<h2>Today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} ({len(today)} signals)</h2><p><b>{tsum}</b></p>{jr_trades(today, FL)}'
-           f'<h2>Previous days</h2><p class="mut">Pick a day to see every signal of that day with its result.</p>{sel}<div id="jrday"></div>')
+           f'<h2>Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))}</h2><p><b>{tsum}</b> {len(today)} signals were triggered today in all.</p>{jr_done(today, FL)}'
+           f'<h2>Previous days</h2><p class="mut">Pick a day to see every trade triggered that day: the stock, the entry price and time, the exit price and time, and the result.</p>{sel}<div id="jrday"></div>')
     return (f'<p><b>{summ}</b></p>{top}{daily}<p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
             f'+1.5R means the target was hit, -1R the stop. Results use prices seen at each refresh (every 15 minutes at best), so a quick spike through a level can be missed. '
             f'No costs, slippage or taxes are included. A trade is closed after {LRN_H} bars if neither level was reached.</p>'
@@ -2756,7 +2789,8 @@ def jr_write(now):
         st = jr_stat(es)
         head = (f'<p><b>{len(es)} signals.</b> ' + ("None finished." if not st["n"] else
                 f'{st["n"]} finished: {round(st["win"] * 100)}% moved the right way, average {st["avg"]:+.2f}R, total {st["tot"]:+.1f}R.') + '</p>')
-        write(f"journal/d/{d}.html", head + jr_trades(es, FL))
+        op = [e for e in es if e["st"] == "open"]
+        write(f"journal/d/{d}.html", head + jr_done(es, FL) + (f"<h3>Still running</h3>{jr_trades(op, FL, True)}" if op else ""))
     import csv, io
     buf = io.StringIO()
     w = csv.writer(buf)
