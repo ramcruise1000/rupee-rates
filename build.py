@@ -2354,6 +2354,249 @@ def mv_stats(s, use_vol=True, intra=False, hl=True, W=None, ev_back=0, f="1d"):
             "pat": pat, "an": an, "piv": piv, "ppiv": ppiv, "r10": r10, "v10": v10, "tr": [ups, vt], "ev": evr, "pc": pcm}
 
 
+# ---------------------------------------------------------------- learning loop: which patterns are winning lately, which are only to be studied
+LRN_WIN = {"15m": 130, "1h": 100, "4h": 24, "1d": 10, "1w": 10}   # bars of recent history that are replayed and judged (about 5 to 10 sessions)
+LRN_H = PC_H                                                        # a signal is judged on the move over this many bars
+LRN_FILT = (("trend", "with its 20-bar trend"), ("counter", "against its 20-bar trend"), ("volup", "while volatility is rising"),
+            ("voldn", "while volatility is falling"), ("calm", "with RSI not stretched"))
+LRN_BARSEC = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}
+LRN_PATH = os.path.join(DATA, "learn.json")
+LRN_LOG = os.path.join(DATA, "signal_log.json")
+LRN = {}        # {frame: {group: {"var": {...}, "obs": {...}, "n": .., "up": .., "dn": .., "bars": ..}}}, the scoreboard of the last replay
+LRN_NEW = {}    # the same, being collected in this run
+LEDGER = {"pend": [], "done": {}, "recent": [], "last": {}}   # live signals we issued, waiting for or already scored
+
+
+def lrn_flags(c, r, i, d):
+    """Which refinements hold at bar i (bit 0 with trend, 1 against trend, 2 volatility rising, 3 falling, 4 RSI not stretched)."""
+    sig20, sig5, sma = stdev(r[i - 19:i + 1]), stdev(r[i - 4:i + 1]), mean(c[i - 19:i + 1])
+    dd = [c[j] - c[j - 1] for j in range(i - 13, i + 1)]
+    up, dn = sum(x for x in dd if x > 0), -sum(x for x in dd if x < 0)
+    rsi = 100 - 100 / (1 + up / dn) if dn else 100.0
+    bits = (1 if (c[i] - sma) * d > 0 else 2) | (4 if sig5 > sig20 else 8) | (16 if 35 <= rsi <= 65 else 0)
+    return bits
+
+
+def lrn_observe(g, f, S):
+    """Replay the last few sessions of this asset: at every bar name the pattern, then see what the next 3 bars did.
+    The results are pooled per time frame and group in LRN_NEW. Returns the refinement flags of the latest bar for the live signals."""
+    W = LRN_WIN.get(f)
+    c, h, l, v = S["c"], S["h"], S["l"], S["v"]
+    n, H = len(c), LRN_H
+    if not W or n < 21 + H + 5:
+        return None
+    r = [0.0] + [(c[j] / c[j - 1] - 1) if c[j - 1] else 0.0 for j in range(1, n)]
+    idx = range(max(21, n - H - W), n - H)
+    split = int(len(idx) * 0.6)   # the older 60% and the newest 40% of the window are kept apart, so a pattern must hold in both
+    rec = LRN_NEW.setdefault((f, g), {"var": {}, "obs": {}, "n": 0, "up": 0, "dn": 0, "bars": W})
+    for k, i in enumerate(idx):
+        sig = stdev(r[i - 19:i + 1])
+        if sig <= 0 or not c[i]:
+            continue
+        zr = max(-6.0, min(6.0, (c[i + H] / c[i] - 1) / (sig * H ** 0.5)))
+        pat = mv_pat(c, h, l, v, i)
+        d = MV_PAT[pat][1]
+        rec["n"] += 1
+        o = rec["obs"].setdefault(pat, [0, 0, 0])
+        o[0] += 1
+        if zr >= 1.5:
+            o[1] += 1; rec["up"] += 1
+        elif zr <= -1.5:
+            o[2] += 1; rec["dn"] += 1
+        if not d:
+            continue
+        z = d * zr
+        bits = lrn_flags(c, r, i, d)
+        for key in [pat] + [f"{pat}:{LRN_FILT[j][0]}" for j in range(5) if bits >> j & 1]:
+            x = rec["var"].setdefault(key, [0, 0, 0.0, 0, 0, 0.0, 0.0])
+            b = 0 if k < split else 3
+            x[b] += 1; x[b + 1] += 1 if z > 0 else 0; x[b + 2] += z; x[6] += z * z
+    i = n - 1
+    d = MV_PAT[mv_pat(c, h, l, v, i)][1]
+    sig = stdev(r[i - 19:i + 1])
+    return [lrn_flags(c, r, i, d) if d else 0, round(sig * 1e4)]
+
+
+def lrn_eval(x, bars, filt=False):
+    """Judge one pattern variant from its replay: winning, failing or unproven. A winner needs a clear average gain in normal-swing units
+    (a strict test, stricter for refinements because many are tried) and must also be positive in the older AND the newest part of the window."""
+    n_o, w_o, s_o, n_n, w_n, s_n, ss = x
+    n = n_o + n_n
+    if n < 40 or n_o < 15 or n_n < 10:
+        return {"st": "few", "n": n, "win": 0, "m": 0, "mo": 0, "mn": 0, "t": 0}
+    m, mo, mn_ = (s_o + s_n) / n, s_o / n_o, s_n / n_n
+    var = max(ss / n - m * m, 1e-9)
+    neff = max(bars / LRN_H * 3, 1)   # assets move together, so the independent sample is far smaller than the number of rows
+    t = m / (var / neff) ** 0.5
+    win = (w_o + w_n) / n
+    st = "win" if (mo > 0 and mn_ > 0 and t >= (2.8 if filt else 2.3) and win >= 0.55) else ("fail" if ((m < 0 and t <= -1.0) or (mo < 0 and mn_ < 0)) else "open")
+    return {"st": st, "n": n, "win": win, "m": m, "mo": mo, "mn": mn_, "t": t}
+
+
+def lrn_label(key):
+    pat, _, fl = key.partition(":")
+    return MV_PAT[pat][0] + (" " + dict(LRN_FILT)[fl] if fl else "")
+
+
+def lrn_load():
+    for name, store in (("learn.json", LRN), ("signal_log.json", LEDGER)):
+        try:
+            d = json.load(open(os.path.join(DATA, name), encoding="utf-8"))
+        except Exception:
+            continue
+        store.clear() if store is LRN else None
+        store.update(d)
+
+
+def lrn_commit(now):
+    """Replace the scoreboard of every frame and group that was replayed in this run; the others keep their last one."""
+    for (f, g), rec in LRN_NEW.items():
+        rec["t"] = int(now.timestamp())
+        LRN.setdefault(f, {})[g] = rec
+    LRN_NEW.clear()
+    os.makedirs(DATA, exist_ok=True)
+    with open(LRN_PATH, "w", encoding="utf-8") as fh:
+        json.dump(LRN, fh, separators=(",", ":"))
+
+
+def lrn_signals(f):
+    """Live signals: assets whose current pattern (and refinement) is one that is winning right now and has not failed its live check."""
+    out = []
+    for r in ROWS[f].values():
+        vf, pat = r.get("vf"), r.get("pat") or "none"
+        d = MV_PAT.get(pat, MV_PAT["none"])[1]
+        rec = (LRN.get(f) or {}).get(r["g"])
+        if not d or not vf or not rec:
+            continue
+        best = None
+        for key, filt in [(pat, False)] + [(f"{pat}:{LRN_FILT[j][0]}", True) for j in range(5) if vf[0] >> j & 1]:
+            x = rec["var"].get(key)
+            if not x:
+                continue
+            e = lrn_eval(x, rec.get("bars", 10), filt)
+            if e["st"] != "win":
+                continue
+            ld = LEDGER["done"].get(f"{f}|{r['g']}|{key}")
+            if ld and ld[0] >= 8 and (ld[2] / ld[0] < 0 or ld[1] / ld[0] < 0.4):
+                continue   # it has been issued before and failed in real time: back to study
+            if not best or e["t"] > best[1]["t"]:
+                best = (key, e, ld)
+        if best:
+            out.append(dict(r, chg=r["ret1"], sig_dir=d, sig_key=best[0], sig_e=best[1], sig_ld=best[2]))
+    return sorted(out, key=lambda r: -r["sig_e"]["t"])
+
+
+def lrn_ledger_update(frames, now):
+    """Score the signals we issued earlier (once 3 bars have passed), then record the current ones. This is the real-time check of the replay."""
+    ts_now = now.timestamp()
+    keep = []
+    for p in LEDGER["pend"]:
+        f, key, vkey, d, ts, px, sigbp, g = p
+        r = (ROWS.get(f) or {}).get(key)
+        el = ((r.get("t") or 0) - ts) / LRN_BARSEC[f] if r else 0
+        if r and el >= LRN_H:
+            if el <= LRN_H * 8 and px and sigbp:
+                z = d * max(-6.0, min(6.0, (r["price"] / px - 1) / (sigbp / 1e4 * LRN_H ** 0.5)))
+                x = LEDGER["done"].setdefault(f"{f}|{g}|{vkey}", [0, 0, 0.0])
+                x[0] += 1; x[1] += 1 if z > 0 else 0; x[2] += z
+                LEDGER["recent"].append([f, r["name"], vkey, d, round(z, 2), ts])
+            continue
+        if ts_now - ts < 14 * 86400:
+            keep.append(p)
+    LEDGER["recent"] = LEDGER["recent"][-60:]
+    have = {(p[0], p[1], p[2], p[3]) for p in keep}
+    last = {k: t for k, t in LEDGER["last"].items() if ts_now - t < 10 * 86400}
+    for f in frames:
+        if f not in LRN_WIN:
+            continue
+        for r in lrn_signals(f)[:20]:
+            k4 = (f, r["key"], r["sig_key"], r["sig_dir"])
+            lk = "|".join(map(str, k4))
+            t = r.get("t") or int(ts_now)
+            if k4 in have or t - last.get(lk, 0) < LRN_H * LRN_BARSEC[f]:
+                continue
+            keep.append([f, r["key"], r["sig_key"], r["sig_dir"], t, r["price"], (r.get("vf") or [0, 0])[1], r["g"]])
+            have.add(k4); last[lk] = t
+    LEDGER["pend"], LEDGER["last"] = keep[-600:], last
+    os.makedirs(DATA, exist_ok=True)
+    with open(LRN_LOG, "w", encoding="utf-8") as fh:
+        json.dump(LEDGER, fh, separators=(",", ":"))
+
+
+def mv_sig_row(r):
+    e, up, ld = r["sig_e"], r["sig_dir"] > 0, r.get("sig_ld")
+    live = f' Live check: {ld[1]} of {ld[0]} issued signals worked.' if ld and ld[0] else " No live signal of this kind has been scored yet."
+    return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
+            f'<td>{"Up" if up else "Down"}: {esc(lrn_label(r["sig_key"]))}<div class="mut">Recent record of this pattern on {esc(r["g"])}: '
+            f'moved the right way {round(e["win"] * 100)}% of {e["n"]} cases over {LRN_H} bars, average {e["m"]:+.2f} normal swings.{live}</div></td>'
+            f'<td class="n">{pct_html(r["ret1"])}</td></tr>')
+
+
+def lrn_board(f):
+    """Scoreboard of every pattern variant: winning (issues signals), failing and unproven (study only), with what the study suggests."""
+    recs = LRN.get(f) or {}
+    if not recs:
+        return '<p class="mut">The pattern study has not run on this time frame yet. It fills in at the next rebuild or live refresh.</p>'
+    names = {"win": "Winning, issues signals", "fail": "Failing, study only", "open": "Unproven, study only", "few": "Too few cases"}
+    rows, notes, auto = "", "", ""
+    for g in ("India", "US", "Crypto", "Global"):
+        rec = recs.get(g)
+        if not rec:
+            continue
+        ev = {k: lrn_eval(x, rec.get("bars", 10), ":" in k) for k, x in rec["var"].items()}
+        tok = g + (" FO" if g == "India" else "")
+        for st in ("win", "fail"):
+            lst = sorted([(k, e) for k, e in ev.items() if e["st"] == st], key=lambda ke: -ke[1]["t"] if st == "win" else ke[1]["t"])[:5]
+            for k, e in lst:
+                ld = LEDGER["done"].get(f"{f}|{g}|{k}")
+                lv = f'{ld[1]} of {ld[0]}' if ld and ld[0] else "none yet"
+                rows += (f'<tr data-g="{tok}"><td>{esc(g)}</td><td>{esc(lrn_label(k))}<div class="mut">{names[st]}</div></td><td class="n">{e["n"]}</td>'
+                         f'<td class="n">{round(e["win"] * 100)}%</td><td class="n">{e["m"]:+.2f}</td><td class="n">{e["mo"]:+.2f} / {e["mn"]:+.2f}</td><td class="n">{lv}</td></tr>')
+        nopen = sum(1 for e in ev.values() if e["st"] == "open")
+        nfew = sum(1 for e in ev.values() if e["st"] == "few")
+        auto += f'<li>{esc(g)}: {sum(1 for e in ev.values() if e["st"] == "win")} winning, {sum(1 for e in ev.values() if e["st"] == "fail")} failing, {nopen} unproven, {nfew} with too few cases.</li>'
+        # what to improve: for each failing base pattern, the refinement that did best on the older part and was confirmed on the newest
+        for k, e in ev.items():
+            if e["st"] != "fail" or ":" in k:
+                continue
+            alt = [(a, ea) for a, ea in ev.items() if a.startswith(k + ":") and ea["st"] != "few" and ea["mo"] > 0]
+            alt.sort(key=lambda ae: -ae[1]["mn"])
+            why = ("It worked earlier in the window and failed in the newest bars, so conditions have changed." if e["mo"] > 0 > e["mn"]
+                   else "It has been wrong throughout this window." if e["mo"] < 0 and e["mn"] < 0 else "It is only slightly negative.")
+            fix = (f' Refinement being tested: {lrn_label(alt[0][0])} (older {alt[0][1]["mo"]:+.2f}, newest {alt[0][1]["mn"]:+.2f}, {alt[0][1]["n"]} cases). '
+                   f'It issues signals only if it passes the winning test.') if alt and alt[0][1]["mn"] > 0 else " No refinement has helped yet."
+            notes += f'<li data-g="{tok}"><b>{esc(g)}: {esc(lrn_label(k))}.</b> {why}{fix}</li>'
+        # what came before the recent big moves
+        n, up, dn = rec.get("n", 0), rec.get("up", 0), rec.get("dn", 0)
+        for lab, tot, idx in (("up", up, 1), ("down", dn, 2)):
+            if n < 100 or tot < 10:
+                continue
+            bests = []
+            for p, o in rec["obs"].items():
+                if p == "none" or o[0] < 20 or o[idx] < 6:
+                    continue
+                lift = (o[idx] / o[0]) / (tot / n)
+                if lift >= 1.3:
+                    bests.append((lift, p, o))
+            for lift, p, o in sorted(bests, reverse=True)[:2]:
+                auto += (f'<li data-g="{tok}">{esc(g)}: before big {lab} moves, "{esc(MV_PAT[p][0])}" was seen {lift:.1f} times more often than normal '
+                         f'({o[idx]} of {tot} big {lab} moves).</li>')
+    done = [(k, v) for k, v in LEDGER["done"].items() if k.startswith(f + "|")]
+    nd, wd = sum(v[0] for k, v in done), sum(v[1] for k, v in done)
+    pend = sum(1 for p in LEDGER["pend"] if p[0] == f)
+    led = (f'<p>Signals issued on this time frame and scored in real time: {nd}' + (f', of which {wd} moved the right way ({round(wd / nd * 100)}%)' if nd else '') +
+           f'. Waiting to be scored: {pend}.</p>')
+    bars = next(iter(recs.values())).get("bars", 0)
+    return (f'<details class="lrn"><summary>Pattern scoreboard and learning notes</summary>'
+            f'<p class="mut">Every pattern is replayed on the last {bars} bars of every asset, and judged by what the next {LRN_H} bars did, in units of the asset\'s own normal swing. '
+            f'A pattern issues signals only while it wins in both the older and the newest part of that window. Failing and unproven patterns never issue signals; '
+            f'they are kept to learn from. Short windows are noisy and assets move together, so a winning pattern can stop working at any time.</p>'
+            f'{led}<div class="lst"><table><thead><tr><th>Group</th><th>Pattern</th><th class="n">Cases</th><th class="n">Right way</th><th class="n">Average</th>'
+            f'<th class="n">Older / newest</th><th class="n">Live check</th></tr></thead><tbody>{rows or "<tr data-g=\"x\"><td colspan=7>Nothing winning or failing clearly yet.</td></tr>"}</tbody></table></div>'
+            f'<h4>What to improve</h4><ul>{notes or "<li>No pattern is clearly failing, so nothing to refine.</li>"}</ul>'
+            f'<h4>What the study found</h4><ul>{auto}</ul></details>')
+
+
 def mv_assets(markets):
     cfg = mvc()
     out = []
@@ -2426,6 +2669,11 @@ def mv_refresh(a, markets, which, now):
         except Exception as e:
             print(f"[movers] stats {a['key']} {f}: {e}", file=sys.stderr)
             continue
+        try:
+            r["vf"] = lrn_observe(a["g"], f, S)
+        except Exception as e:
+            print(f"[movers] learn {a['key']} {f}: {e}", file=sys.stderr)
+            r["vf"] = None
         r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), fo=a.get("fo"), t=int(S.get("t") or now.timestamp()))
         if a["kind"] == "ohlc" and a["g"] in ("Crypto", "India", "US") and not (a["g"] == "Crypto" and a["sym"].upper() in ("BTC", "ETH")) and f in COIN_TF:
             try:   # our own fear/greed score for this coin on this time frame (same method as the market cards)
@@ -2438,7 +2686,7 @@ def mv_refresh(a, markets, which, now):
 
 
 COIN_TF = {"15m": "15min", "1h": "hourly", "1d": "daily", "1w": "weekly", "1m": "monthly"}
-MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc", "md")
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "vf", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc", "md")
 MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
             "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
 
@@ -2457,6 +2705,8 @@ def mv_load():
             for k, vals in d["rows"].get(f, {}).items():
                 a = meta.get(k)
                 if a:
+                    if len(vals) == len(MV_KEYS) - 1:   # a file saved before the learning fields existed
+                        vals = vals[:8] + [None] + vals[8:]
                     r = dict(zip(MV_KEYS, vals))
                     r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=k, slug=a.get("slug"), fo=a.get("fo"))
                     ROWS[f][k] = r
@@ -2471,7 +2721,7 @@ def mv_save(parts=("intra", "daily")):
         def pack(r):   # the study fields are only needed for rows that can appear in a list
             v = [r.get(x) for x in MV_KEYS]
             if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5 and not r.get("ev") and r.get("pc") is None:
-                v[9:-1] = [None] * (len(MV_KEYS) - 10)
+                v[10:-1] = [None] * (len(MV_KEYS) - 11)
             return v
         rows = {f: {k: pack(r) for k, r in ROWS[f].items()} for f in frames}
         with open(path, "w", encoding="utf-8") as fh:
@@ -2490,6 +2740,7 @@ def collect_movers(markets):
     load_eventstudy()
     hl_universe(refresh=True)
     mv_load()
+    lrn_load()
     now = datetime.now(timezone.utc)
     assets = mv_assets(markets)
     miss = 0
@@ -2502,6 +2753,8 @@ def collect_movers(markets):
         ROWS[f] = {k: r for k, r in ROWS[f].items() if k in live_keys and (not r.get("t") or now.timestamp() - r["t"] < 5 * 86400)}
     MV["n"], MV["miss"] = len(live_keys), miss
     mv_save()
+    lrn_commit(now)
+    lrn_ledger_update([f for f, _, _ in MV_FRAMES], now)
     print(f"movers: {len(live_keys)} assets, {miss} could not be fetched | " +
           " ".join(f"{f}:{len(mv_lists(f)[0])}/{len(mv_lists(f)[1])}" for f, _, _ in MV_FRAMES))
 
@@ -2513,6 +2766,7 @@ def run_live_movers(now):
     load_calibration()
     load_eventstudy()
     mv_load()
+    lrn_load()
     if not ROWS["1d"]:
         print("[movers] no saved rows yet; the next full rebuild creates them", file=sys.stderr)
         return
@@ -2524,6 +2778,8 @@ def run_live_movers(now):
     if got:
         MV["intra"] = mv_stamp(now)
         mv_save(("intra",))
+    lrn_commit(now)
+    lrn_ledger_update(MV_INTRA, now)
     write_movers_fragments(MV_INTRA + ("1d",))
     write_coinmood()
     print(f"movers: refreshed {got} open-market assets")
@@ -2783,13 +3039,24 @@ def mv_panel(f):
                  f'A big move here means {EV_THR[f]}% or more in one {esc(label)} bar. The unvalidated watch-list is below.</p>')
     if prebox and not rules:
         evbox = ""
+    sigbox = ""
+    if f in LRN_WIN:
+        sg = lrn_signals(f)
+        h4 = '<tr><th>Asset</th><th>Winning pattern</th><th class="n">Move</th></tr>'
+        su, sd = [r for r in sg if r["sig_dir"] > 0], [r for r in sg if r["sig_dir"] < 0]
+        sigbox = (f'<h4>Signals from winning patterns</h4><p class="mut">Only patterns that won in both the older and the newest part of the last {LRN_WIN[f]} bars '
+                  f'are used. If none is winning on this time frame, no signal is issued. This is a statistical record, not a forecast.</p>'
+                  f'<h4 class="up">Likely up in the next {esc(label)} to {LRN_H} bars</h4>{mv_table(su, mv_sig_row, h4)}'
+                  f'<h4 class="down">Likely down</h4>{mv_table(sd, mv_sig_row, h4)}'
+                  + ("" if sg else '<p class="mut">No pattern is winning on this time frame right now, so no signal is issued. The scoreboard below shows what is being studied.</p>')
+                  + lrn_board(f))
     stamp = MV["intra"] if f in MV_INTRA else MV["daily"]
     note = (" Stocks outside their market hours show their last session; crypto and futures trade around the clock." if f in MV_INTRA else "")
     return f"""<p class="mut">Built from {esc(bars)}. Updated {esc(stamp)}.{note}</p>
 <div class="mvg">
 <div class="mvc"><h3>Momentum: last {esc(label)}</h3><p class="mut">Large moves on above-average volume come first. Rows marked "Below the test" are the biggest movers that missed the volume or size test.</p>{mv_near(f)}
 <h4 class="up">Gainers</h4>{mv_table(gain, mv_mom_row, h1)}<h4 class="down">Losers</h4>{mv_table(loss, mv_mom_row, h1)}</div>
-<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{prebox}{evbox}
+<div class="mvc"><h3>Potential: {esc(MV_NEXT[f])}</h3><p class="mut">Built from the big-move study ({esc(", ".join(ES.get("groups") or []) or "not yet run")}). Not a forecast.</p>{sigbox}{prebox}{evbox}
 <details><summary>Pattern watch-list (not validated)</summary>{cal_flag(f)}
 <h4 class="up">Leaning up</h4>{mv_table(pu, mv_pot_row, h2)}<h4 class="down">Leaning down</h4>{mv_table(pd_, mv_pot_row, h2)}</details></div>
 </div>"""
@@ -2833,6 +3100,7 @@ def movers_html():
 <details><summary>How these lists are calculated</summary>
 <p><strong>Time frames.</strong> 15 min, 1 hour and 1 day use bars of that size. 4 hours is built from hourly bars, 1 week from five daily bars (seven for crypto) and 1 month from monthly bars. Each frame is judged against the asset's own normal swing for that bar size.</p>
 <p><strong>Momentum.</strong> An asset is listed when its latest bar moves at least a set amount (15 min {MV_MIN["15m"][0]}%, 1 hour {MV_MIN["1h"][0]}%, 4 hours {MV_MIN["4h"][0]}%, 1 day {MV_MIN["1d"][0]}%, 1 week {MV_MIN["1w"][0]}%, 1 month {MV_MIN["1m"][0]}%; double for crypto), at least 1.5 times its normal swing, and volume is above its recent average. Indices, commodities, currencies and crypto have no reliable volume here, so they need a move of 2 times the normal swing instead. For the wider crypto list the 1 hour, 1 day, 1 week and 1 month moves come from the exchange-wide figures with at least $5 million traded.</p>
+<p><strong>Winning patterns and learning.</strong> At every refresh, each asset's last 5 to 10 sessions of bars are replayed. At each bar the pattern is named (breakout, pullback and so on) and the next {LRN_H} bars are checked, in units of that asset's normal swing. A pattern (alone, or with a refinement such as trend or volatility) issues live signals only while it wins clearly in both the older and the newest part of the window and the win rate is at least 55%. Patterns that fail or are unproven never issue signals; the scoreboard lists them with what changed and which refinement is being tested. Signals we issue are scored {LRN_H} bars later and a pattern that keeps failing live is dropped. The window is short and assets move together, so a winning pattern can stop working at any time.</p>
 <p><strong>Potential.</strong> Each asset gets a score from its recent trend (scaled by its normal swing), where it sits in its recent high-low range, whether volume confirms, and an adjustment when it looks overbought (RSI above 75) or oversold (below 25). Only scores of 1.0 or more are listed. "Signals" counts how many of five checks agree. "Possible move" is the asset's own average range per bar over the last 14 bars, shown as half to one full range in the direction of the lean. It describes how far the asset typically moves in that period, not where it will go.</p>{cal_note()}</details>
 </section>{mv_js()}"""
 
