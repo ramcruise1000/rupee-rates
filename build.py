@@ -561,7 +561,7 @@ def collect_globals():
 CSS = """
 :root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
 @media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
@@ -728,7 +728,7 @@ def page(title, desc, path, body, today, jsonld=None):
 <meta property="og:image" content="{esc(abs_url("og.png"))}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(SITE if not path else title)}"><meta name="twitter:description" content="{esc(desc)}"><meta name="twitter:image" content="{esc(abs_url("og.png"))}">
 <style>{CSS}</style>{ads}{ld}</head><body>
-<header><a class="brand" href="{url('')}">{esc(SITE)}</a><nav>{navh}<a href="{url('about/')}">About</a><a href="{url('privacy/')}">Privacy</a></nav></header>
+<header><a class="brand" href="{url('')}">{esc(SITE)}</a><nav>{navh}<a href="{url('about/')}">About</a><a href="{url('privacy/')}">Privacy</a></nav></header>{topbar()}
 <div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> <span id="live-t"></span>. Prices refresh automatically about every 15 minutes while each market is open; Indian indices only in Indian market hours; exchange rates daily.</div>
 <main>{body}</main>
 <footer><p>{esc(DISC_AFF)} {esc(DISC_RATE)}</p><p>{esc(DISC_MARKET)}</p>
@@ -778,12 +778,22 @@ def gauge(score, label, key=None, lo="Extreme fear", hi="Extreme greed"):
 
 
 def cta(topic, heading):
-    items = [a for a in CONFIG.get("affiliates", []) if a.get("url") and topic in a.get("topics", [])]
+    want = (topic, "charts") if topic == "markets" else (topic,)   # chart-tool partners (for example TradingView) also sit beside the market boxes
+    items = [a for a in CONFIG.get("affiliates", []) if a.get("url") and any(t in a.get("topics", []) for t in want)]
     if not items:
         return ""
     btns = "".join(f'<div><a class="btn" rel="sponsored nofollow noopener" target="_blank" href="{esc(a["url"])}">'
                    f'{esc(a["name"])}</a><span class="mut">{esc(a.get("blurb", ""))}</span></div>' for a in items)
     return f'<div class="cta"><strong>{esc(heading)}</strong>{btns}<p class="mut">Affiliate links - we may earn a commission.</p></div>'
+
+
+def topbar():
+    """One slim line under the header on every page: the first partner whose topics include "top" (for example TradingView)."""
+    a = next((x for x in CONFIG.get("affiliates", []) if x.get("url") and "top" in x.get("topics", [])), None)
+    if not a:
+        return ""
+    return (f'<div class="topbar"><span>{esc(a.get("blurb", ""))}</span> <a rel="sponsored nofollow noopener" target="_blank" href="{esc(a["url"])}">'
+            f'{esc(a.get("button", a["name"]))}</a> <small>Affiliate link</small></div>')
 
 
 def faq_ld(faq):
@@ -3098,7 +3108,7 @@ def movers_html():
         '<button data-g="FO">India F&amp;O</button>' + "".join(f'<button data-g="{g}">{g}</button>' for g in groups[1:])
     return f"""<section id="mv" data-base="{esc(url(''))}"><h2>Movers and setups</h2>
 <p class="mut">{MV["n"]} stocks, coins, indices and commodities scanned from price and volume data. Pick a time frame; the short ones refresh with the live prices.</p>
-<div class="tabs">{tabs}</div><div class="chips">{chips}</div>
+{cta("charts", "Want live charts of these?")}<div class="tabs">{tabs}</div><div class="chips">{chips}</div>
 <p class="mut fnote" hidden>India F&amp;O shows the cash-market price of every stock and index that has futures and options on NSE, so a big move here is a big move in the underlying of those contracts. Prices of the individual futures and option contracts (premiums, open interest) are not available from free sources, so they are not shown.</p>
 <div id="mv-body">{mv_panel("1d")}</div>
 <p class="note"><strong>Disclaimer:</strong> these lists are based only on past price and volume data. They are statistical screens, not predictions, recommendations or advice, and they do not guarantee any result. Markets can move against any pattern. Do your own research and speak to a registered adviser before you trade.</p>
