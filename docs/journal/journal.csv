@@ -1,7 +1,8 @@
 id,opened_ist,time_frame,market,asset,source,pattern,direction,entry,stop,target,status,closed_ist,exit,result_R,best_R,worst_R
-2026-12-30-1,2026-12-30 02:30,15m,US,Microsoft,pattern,Uptrend with rising volume while volatility is falling,buy,461.84,461.120063,462.919906,open,,,,0.0,0.0
-2026-12-30-2,2026-12-30 02:30,15m,US,Nvidia,pattern,Uptrend with rising volume while volatility is falling,buy,140.11,139.721716,140.692426,open,,,,0.0,0.0
-2026-12-30-3,2026-12-30 02:30,15m,US,Amazon,pattern,Uptrend with rising volume while volatility is falling,buy,273.99,273.610348,274.559478,open,,,,0.0,0.0
-2026-12-30-4,2026-12-30 02:30,15m,US,Walmart,pattern,Uptrend with rising volume while volatility is falling,buy,124.61,124.394169,124.933746,open,,,,0.0,0.0
-2026-12-30-5,2026-12-30 02:30,15m,US,Palantir,pattern,Uptrend with rising volume while volatility is falling,buy,208.53,207.807631,209.613554,open,,,,0.0,0.0
-2026-12-30-6,2026-12-30 11:32,15m,India,Godrej Consumer,pattern,Overextended rally (RSI above 75),sell,850.55,854.08567,845.246495,open,,,,0.0,0.0
+2026-12-30-1,2026-12-30 02:30,15m,US,Microsoft,pattern,Uptrend with rising volume while volatility is falling,buy,461.84,461.120063,462.919906,void,2026-12-30 12:00,,,0.0,0.0
+2026-12-30-2,2026-12-30 02:30,15m,US,Nvidia,pattern,Uptrend with rising volume while volatility is falling,buy,140.11,139.721716,140.692426,void,2026-12-30 12:00,,,0.0,0.0
+2026-12-30-3,2026-12-30 02:30,15m,US,Amazon,pattern,Uptrend with rising volume while volatility is falling,buy,273.99,273.610348,274.559478,void,2026-12-30 12:00,,,0.0,0.0
+2026-12-30-4,2026-12-30 02:30,15m,US,Walmart,pattern,Uptrend with rising volume while volatility is falling,buy,124.61,124.394169,124.933746,void,2026-12-30 12:00,,,0.0,0.0
+2026-12-30-5,2026-12-30 02:30,15m,US,Palantir,pattern,Uptrend with rising volume while volatility is falling,buy,208.53,207.807631,209.613554,void,2026-12-30 12:00,,,0.0,0.0
+2026-12-30-6,2026-12-30 11:32,15m,India,Godrej Consumer,pattern,Overextended rally (RSI above 75),sell,850.55,854.08567,845.246495,time,2026-12-30 12:18,846.6,1.12,1.12,0.0
+2026-12-30-7,2026-12-30 11:30,1h,Crypto,YGG,pattern,Overextended rally (RSI above 75) while volatility is falling,sell,0.018163,0.018371,0.017852,open,,,,0.0,0.0
