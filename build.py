@@ -561,7 +561,7 @@ def collect_globals():
 CSS = """
 :root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
 @media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
-*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+html{scroll-behavior:smooth}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3{margin:.4em 0;font-size:1rem}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
@@ -1153,7 +1153,7 @@ def home_global():
     if not items:
         return ""
     rows = "".join(g_row(a) for a in items)
-    return (f'<h2>Global markets</h2><table>{G_HEAD}<tbody>{rows}</tbody></table>'
+    return (f'<h2 id="global">Global markets</h2><table>{G_HEAD}<tbody>{rows}</tbody></table>'
             f'<p><a href="{url("global-markets/")}">All global markets, live charts and moods</a></p>')
 
 
@@ -3257,7 +3257,35 @@ def mv_panel(f):
 </div>"""
 
 
+def trend_html():
+    """Small watch panel: the biggest 15-minute movers right now and the 15-minute watchlist of winning patterns."""
+    f = "15m"
+    if not ROWS.get(f):
+        return ""
+    mom, _ = mv_lists(f)
+    fg, fl = mv_fallback(f, mom)
+    gain = ([r for r in mom if r["chg"] > 0] + fg)[:5]
+    loss = ([r for r in mom if r["chg"] < 0] + fl)[:5]
+    watch = [(r, r["sig_dir"], lrn_label(r["sig_key"])) for r in lrn_signals(f)[:6]]
+    seen = {r["key"] for r, _, _ in watch}
+    for r, rule in mv_precursors(f):
+        if rule.get("lean") and r["key"] not in seen and len(watch) < 8:
+            watch.append((r, rule["lean"], "big-move study")); seen.add(r["key"])
+
+    def line(r, extra=""):
+        nm = esc(r["name"])
+        sl = r.get("slug")
+        nm = f'<a href="{url(sl + "-today/")}">{nm}</a>' if sl else nm
+        return f'<li>{nm} <span class="mut">{esc(r["g"])}</span><span class="tp">{pct_html(r["ret1"])}</span>{extra}</li>'
+    wl = "".join(line(r, f'<div class="mut">{"Up" if d > 0 else "Down"}: {esc(lab)}</div>') for r, d, lab in watch)
+    return (f'<h3>Trending now: 15 min</h3><h4 class="up">Gainers</h4><ul>{"".join(line(r) for r in gain) or "<li class=mut>None</li>"}</ul>'
+            f'<h4 class="down">Losers</h4><ul>{"".join(line(r) for r in loss) or "<li class=mut>None</li>"}</ul>'
+            f'<h4>Watchlist</h4><ul>{wl or "<li class=mut>No pattern is winning on 15 min right now.</li>"}</ul>'
+            f'<p class="mut">Updated {esc(MV["intra"])}. Closed markets show their last session. <a href="#mv">Full Movers</a></p>')
+
+
 def write_movers_fragments(frames=None):
+    write("movers/trend.html", trend_html())
     for f in (frames or [x[0] for x in MV_FRAMES]):
         write(f"movers/{f}.html", mv_panel(f))
 
@@ -3319,7 +3347,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
         rows = "".join(f'<tr><td><a href="{url(coin_slug(c) + "/")}">{esc(c["name"])}</a></td>'
                        f'<td class="n">{live("c|" + c["id"] + "|usd", "usd", "$" + fmt_usd(c["usd"]))}</td>'
                        f'<td class="n">{pct_html(c["ch24"], "c|" + c["id"] + "|ch24")}</td></tr>' for c in coins[:6])
-        cr = (f'<h2>Crypto</h2><table><thead><tr><th>Coin</th><th class="n">USD</th><th class="n">24h</th></tr></thead><tbody>{rows}</tbody></table>'
+        cr = (f'<h2 id="crypto-h">Crypto</h2><table><thead><tr><th>Coin</th><th class="n">USD</th><th class="n">24h</th></tr></thead><tbody>{rows}</tbody></table>'
               f'<p><a href="{url("crypto/")}">All crypto prices</a></p>')
     fxs = ""
     if fx:
@@ -3334,8 +3362,15 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
                          f'<td><a href="{url(send_slug(c) + "/")}">Send from {esc(c["country"])}</a></td></tr>')
         fxs = (f'<h2 id="rates">Exchange rates to INR</h2><table><thead><tr><th>Currency</th><th class="n">1 unit in INR</th>'
                f'<th class="n">Day</th><th>Guide</th></tr></thead><tbody>{rows}</tbody></table>')
+    jl = [("Mood", "mood", True), ("Movers", "mv", movers_on() and any(ROWS[f] for f in ROWS)), ("Futures and live index options", "fo", bool(FO)),
+          ("All mood scores", "moodtable", True), ("Live prices", "prices", True), ("Global markets", "global", bool(G["daily"])), ("Crypto", "crypto-h", bool(coins)),
+          ("Rates", "rates", bool(fx))]
+    jump = '<nav class="jn" aria-label="Jump to a section">' + "".join(f'<a href="#{i}">{esc(n)}</a>' for n, i, ok in jl if ok) + f'<a href="{url("journal/")}">Signal journal</a></nav>'
+    trend = (f'<aside class="trend" id="trend">{trend_html()}</aside><script>(function(){{var t=document.getElementById("trend"),b="{esc(url(""))}";t.addEventListener("click",function(e){{if(!e.target.closest("a"))t.classList.toggle("open")}});'
+             f'setInterval(function(){{if(document.hidden)return;fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}})'
+             f'.then(function(h){{if(h)t.innerHTML=h}}).catch(function(){{}})}},60000)}})();</script>') if movers_on() and ROWS.get("15m") else ""
     body = f"""<h1 class="hm">Global Market Mood Index</h1>
-{hero}{movers_html()}{fo_html()}{sections}<h2 style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
+{jump}{trend}<div id="mood">{hero}</div>{movers_html()}{fo_html()}<div id="moodtable">{sections}</div><h2 id="prices" style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
     tag = CONFIG.get("tagline") or "Market mood for India, crypto, global markets, commodities and currencies"
     return page(f"{SITE}: {tag}", tag + ".",
