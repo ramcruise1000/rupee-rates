@@ -715,10 +715,10 @@ def page(title, desc, path, body, today, jsonld=None):
     ads = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={esc(ADSENSE)}" '
            f'crossorigin="anonymous"></script>') if ADSENSE else ""
     ld = f'<script type="application/ld+json">{json.dumps(jsonld)}</script>' if jsonld else ""
-    nav = [("Markets", "markets/"), ("Mood", "india-market-mood/"), ("Global", "global-markets/"), ("Crypto", "crypto/"), ("Rates", "#rates")]
+    nav = [("Markets", "markets/"), ("Mood", "india-market-mood/"), ("Global", "global-markets/"), ("Crypto", "crypto/"), ("Journal", "journal/"), ("Rates", "#rates")]
     navh = "".join(f'<a href="{url("") + n[1] if n[1].startswith("#") else url(n[1])}">{n[0]}</a>'
                    for n in nav if (n[0] not in ("Markets", "Mood", "Global") or (n[0] == "Global" and G["daily"])
-                   or (n[0] != "Global" and MODS.get("indian_markets", True))))
+                   or (n[0] != "Global" and MODS.get("indian_markets", True)) or n[0] == "Journal"))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title><meta name="description" content="{esc(desc)}">
@@ -2538,6 +2538,184 @@ def lrn_ledger_update(frames, now):
         json.dump(LEDGER, fh, separators=(",", ":"))
 
 
+# ---------------------------------------------------------------- trade journal: every signal with its entry, stop, target and result
+JR_DIR = os.path.join(DATA, "journal")
+JR_STOP, JR_TARGET = 1.0, 1.5      # risk = 1 normal swing over the horizon, reward = 1.5 of them, so every signal plans a 1 : 1.5 trade
+JR_VOID = 10                       # an entry never scored within this many horizons is closed as "void" (no result)
+JR_KEYS = ("id", "f", "key", "name", "g", "src", "pat", "d", "t0", "px", "stop", "tgt", "risk", "st", "t1", "px1", "R", "mfe", "mae")
+JR = {}      # {"YYYY-MM-DD": [entry dict, ...]} entries grouped by the day they were opened (IST)
+JR_DIRTY = set()
+
+
+def jr_load(days=None):
+    JR.clear()
+    try:
+        names = sorted(n for n in os.listdir(JR_DIR) if n.endswith(".json"))
+    except OSError:
+        return
+    for n in (names[-days:] if days else names):
+        try:
+            JR[n[:-5]] = json.load(open(os.path.join(JR_DIR, n), encoding="utf-8"))
+        except Exception:
+            pass
+
+
+def jr_save():
+    os.makedirs(JR_DIR, exist_ok=True)
+    for day in JR_DIRTY:
+        with open(os.path.join(JR_DIR, day + ".json"), "w", encoding="utf-8") as fh:
+            json.dump(JR[day], fh, separators=(",", ":"))
+    JR_DIRTY.clear()
+
+
+def jr_all():
+    return [e for day in sorted(JR) for e in JR[day]]
+
+
+def jr_update(frames, now):
+    """Close journal entries that hit their stop or target or reached their horizon, then open entries for today's signals."""
+    ts_now = int(now.timestamp())
+    for day, lst in JR.items():
+        for e in lst:
+            if e["st"] != "open":
+                continue
+            r = (ROWS.get(e["f"]) or {}).get(e["key"])
+            bar = LRN_BARSEC[e["f"]]
+            if not r or not r.get("price"):
+                if ts_now - e["t0"] > JR_VOID * LRN_H * bar:
+                    e["st"] = "void"; e["t1"] = ts_now; JR_DIRTY.add(day)
+                continue
+            px, t = r["price"], r.get("t") or ts_now
+            R = e["d"] * (px - e["px"]) / e["risk"]
+            e["mfe"], e["mae"] = round(max(e["mfe"], R), 2), round(min(e["mae"], R), 2)
+            el = (t - e["t0"]) / bar
+            if R <= -JR_STOP:
+                e.update(st="stop", t1=t, px1=px, R=-JR_STOP)
+            elif R >= JR_TARGET:
+                e.update(st="target", t1=t, px1=px, R=JR_TARGET)
+            elif el >= LRN_H:
+                e.update(st="time", t1=t, px1=px, R=round(R, 2))
+            elif ts_now - e["t0"] > JR_VOID * LRN_H * bar:
+                e.update(st="void", t1=ts_now)
+            JR_DIRTY.add(day)   # the running best and worst are saved too
+    openk = {(e["f"], e["key"], e["d"], e["src"]) for lst in JR.values() for e in lst if e["st"] == "open"}
+    lastk = {}
+    for lst in JR.values():
+        for e in lst:
+            lastk[(e["f"], e["key"], e["d"], e["src"])] = max(e["t0"], lastk.get((e["f"], e["key"], e["d"], e["src"]), 0))
+    day = (now + IST).strftime("%Y-%m-%d")
+    new = []
+    for f in frames:
+        if f not in LRN_WIN:
+            continue
+        for r in lrn_signals(f):
+            new.append((f, r, "pattern", r["sig_dir"], lrn_label(r["sig_key"])))
+        for r, rule in mv_precursors(f):
+            if rule.get("lean"):
+                new.append((f, r, "study", rule["lean"], "; ".join(PC_TXT[c] for c in rule["conds"])))
+    for f, r, src, d, pat in new:
+        vf = r.get("vf")
+        if not vf or not vf[1] or not r.get("price"):
+            continue
+        k = (f, r["key"], d, src)
+        t0 = r.get("t") or ts_now
+        if k in openk or t0 - lastk.get(k, 0) < LRN_H * LRN_BARSEC[f]:
+            continue
+        risk = r["price"] * vf[1] / 1e4 * LRN_H ** 0.5 * JR_STOP
+        if risk <= 0:
+            continue
+        n = sum(len(v) for v in JR.values()) + 1
+        JR.setdefault(day, []).append({"id": f"{day}-{n}", "f": f, "key": r["key"], "name": r["name"], "g": r["g"], "src": src, "pat": pat, "d": d,
+                                       "t0": t0, "px": r["price"], "stop": r["price"] - d * risk, "tgt": r["price"] + d * risk * JR_TARGET / JR_STOP,
+                                       "risk": risk, "st": "open", "t1": None, "px1": None, "R": None, "mfe": 0.0, "mae": 0.0})
+        openk.add(k); JR_DIRTY.add(day)
+    jr_save()
+
+
+def jr_stat(es):
+    c = [e for e in es if e["st"] in ("stop", "target", "time")]
+    if not c:
+        return {"n": 0, "open": sum(1 for e in es if e["st"] == "open")}
+    w = [e for e in c if e["R"] > 0]
+    gain, loss = sum(e["R"] for e in c if e["R"] > 0), -sum(e["R"] for e in c if e["R"] < 0)
+    return {"n": len(c), "win": len(w) / len(c), "avg": sum(e["R"] for e in c) / len(c), "tot": sum(e["R"] for e in c),
+            "pf": (gain / loss) if loss else None, "tgt": sum(1 for e in c if e["st"] == "target"), "stp": sum(1 for e in c if e["st"] == "stop"),
+            "open": sum(1 for e in es if e["st"] == "open"), "rr": (gain / len(w)) / (loss / (len(c) - len(w))) if w and len(c) > len(w) and loss else None}
+
+
+def jr_price(e, x):
+    return mv_price({"cur": ("\u20b9" if e["g"] == "India" else "$" if e["g"] in ("US", "Crypto") else ""), "price": x})
+
+
+def jr_fragment(now):
+    es = jr_all()
+    if not es:
+        return ('<p class="mut">The journal is empty so far. Every signal from a winning pattern, and every direction call from the big-move study, '
+                'is recorded here the moment it appears, with its entry price, stop, target and what happened next.</p>')
+    tot = jr_stat(es)
+
+    def srow(name, sub):
+        s = jr_stat(sub)
+        if not s["n"]:
+            return f'<tr><td>{esc(name)}</td><td class="n" colspan="5">{s["open"]} open, none finished yet</td></tr>'
+        return (f'<tr><td>{esc(name)}</td><td class="n">{s["n"]}</td><td class="n">{round(s["win"] * 100)}%</td><td class="n">{s["avg"]:+.2f}R</td>'
+                f'<td class="n">{s["tot"]:+.1f}R</td><td class="n">{"n/a" if s["pf"] is None else f"{s['pf']:.2f}"}</td></tr>')
+    head = '<tr><th></th><th class="n">Finished</th><th class="n">Right way</th><th class="n">Average</th><th class="n">Total</th><th class="n">Profit factor</th></tr>'
+    FL = {x[0]: x[1] for x in MV_FRAMES}
+    by_f = "".join(srow(FL[f], [e for e in es if e["f"] == f]) for f in LRN_WIN if any(e["f"] == f for e in es))
+    by_g = "".join(srow(g, [e for e in es if e["g"] == g]) for g in ("India", "US", "Crypto", "Global") if any(e["g"] == g for e in es))
+    by_s = "".join(srow(n, [e for e in es if e["src"] == s]) for s, n in (("pattern", "Winning-pattern signals"), ("study", "Big-move study calls")) if any(e["src"] == s for e in es))
+    pats = {}
+    for e in es:
+        pats.setdefault(e["pat"], []).append(e)
+    by_p = "".join(srow(p, v) for p, v in sorted(pats.items(), key=lambda kv: -len(kv[1]))[:12])
+    ST = {"open": "Open", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "void": "Void (never scored)"}
+    rec = sorted(es, key=lambda e: -e["t0"])[:80]
+    rows = ""
+    for e in rec:
+        res = "" if e["R"] is None else f'{e["R"]:+.2f}R'
+        rows += (f'<tr><td>{esc((datetime.fromtimestamp(e["t0"], timezone.utc) + IST).strftime("%d %b %H:%M"))}<div class="mut">{esc(FL[e["f"]])}</div></td>'
+                 f'<td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut">{esc(e["pat"])}</div></td>'
+                 f'<td>{"Buy" if e["d"] > 0 else "Sell"}<div class="mut">in {esc(jr_price(e, e["px"]))}<br>stop {esc(jr_price(e, e["stop"]))}<br>target {esc(jr_price(e, e["tgt"]))}</div></td>'
+                 f'<td>{esc(ST[e["st"]])}<div class="mut">{"" if e["px1"] is None else "out " + esc(jr_price(e, e["px1"]))}</div></td><td class="n">{res}</td></tr>')
+    a = tot
+    summ = ("No trade has finished yet." if not a["n"] else
+            f'{a["n"]} finished: {round(a["win"] * 100)}% moved the right way, average {a["avg"]:+.2f}R, total {a["tot"]:+.1f}R '
+            f'({a["tgt"]} hit target, {a["stp"]} stopped out). {a["open"]} still open.')
+    return (f'<p><b>{summ}</b></p><p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
+            f'+1.5R means the target was hit, -1R the stop. Results use prices seen at each refresh (every 15 minutes at best), so a quick spike through a level can be missed. '
+            f'No costs, slippage or taxes are included. A trade is closed after {LRN_H} bars if neither level was reached.</p>'
+            f'<h3>Accuracy by source</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_s}</tbody></table></div>'
+            f'<h3>By time frame</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_f}</tbody></table></div>'
+            f'<h3>By market</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_g}</tbody></table></div>'
+            f'<h3>By pattern</h3><div class="lst"><table><thead>{head}</thead><tbody>{by_p}</tbody></table></div>'
+            f'<h3>Latest entries</h3><div class="lst"><table><thead><tr><th>Time (IST)</th><th>Asset</th><th>Trade</th><th>Result</th><th class="n">R</th></tr></thead><tbody>{rows}</tbody></table></div>'
+            f'<p class="mut">Last updated {esc(mv_stamp(now))}. Full history: <a href="{url("journal/journal.csv")}">journal.csv</a>.</p>')
+
+
+def jr_write(now):
+    """Fragment the page reads, plus a CSV of every entry for later study."""
+    write("journal/fragment.html", jr_fragment(now))
+    import csv, io
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["id", "opened_ist", "time_frame", "market", "asset", "source", "pattern", "direction", "entry", "stop", "target", "status", "closed_ist", "exit", "result_R", "best_R", "worst_R"])
+    for e in jr_all():
+        f_ = lambda t: "" if not t else (datetime.fromtimestamp(t, timezone.utc) + IST).strftime("%Y-%m-%d %H:%M")
+        w.writerow([e["id"], f_(e["t0"]), e["f"], e["g"], e["name"], e["src"], e["pat"], "buy" if e["d"] > 0 else "sell", e["px"], round(e["stop"], 6),
+                    round(e["tgt"], 6), e["st"], f_(e["t1"]), e["px1"] or "", "" if e["R"] is None else e["R"], e["mfe"], e["mae"]])
+    write("journal/journal.csv", buf.getvalue())
+
+
+def journal_page(today):
+    body = (f'<h1>Signal journal</h1><p class="mut">Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
+            f'Nothing is deleted or edited afterwards, so this is an honest record of how the signals actually did. It is a statistical record, not advice or a promise of future results.</p>'
+            f'<div id="jr">{jr_fragment(datetime.now(timezone.utc))}</div>'
+            f'<script>(function(){{var b="{esc(url(""))}";function l(){{if(document.hidden)return;fetch(b+"journal/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():Promise.reject()}}).then(function(h){{document.getElementById("jr").innerHTML=h}}).catch(function(){{}})}}setInterval(l,120000)}})();</script>'
+            f'<p class="note"><strong>Disclaimer:</strong> {esc(DISC_MARKET)}</p>')
+    return page(f"Signal journal - {SITE}", "Every Movers signal with entry, stop, target and result, tracked automatically.", "journal/", body, today)
+
+
 def mv_sig_row(r):
     e, up, ld = r["sig_e"], r["sig_dir"] > 0, r.get("sig_ld")
     live = f' Live record: {ld[1]} of {ld[0]} signals worked.' if ld and ld[0] else " Live record: none scored yet."
@@ -2770,6 +2948,7 @@ def collect_movers(markets):
     mv_save()
     lrn_commit(now)
     lrn_ledger_update([f for f, _, _ in MV_FRAMES], now)
+    jr_load(); jr_update([f for f, _, _ in MV_FRAMES], now); jr_write(now)
     print(f"movers: {len(live_keys)} assets, {miss} could not be fetched | " +
           " ".join(f"{f}:{len(mv_lists(f)[0])}/{len(mv_lists(f)[1])}" for f, _, _ in MV_FRAMES))
 
@@ -2795,6 +2974,7 @@ def run_live_movers(now):
         mv_save(("intra",))
     lrn_commit(now)
     lrn_ledger_update(MV_INTRA, now)
+    jr_load(); jr_update(MV_INTRA, now); jr_write(now)
     write_movers_fragments(MV_INTRA + ("1d",))
     write_coinmood()
     print(f"movers: refreshed {got} open-market assets")
@@ -3175,7 +3355,7 @@ The India Market Mood is this site's own estimate and is not the Tickertape Mark
 You can opt out of personalised advertising in Google's Ads Settings.</p>
 <p>Outbound links to partner services may be affiliate links and are marked as such; those sites have their own privacy policies.</p>
 <p>Contact: {esc(CONFIG.get('contact_email', ''))}</p>"""
-    return {"about/": page(f"About {SITE}", f"About {SITE} and its data sources.", "about/", about, today),
+    return {"journal/index.html": journal_page(today), "about/": page(f"About {SITE}", f"About {SITE} and its data sources.", "about/", about, today),
             "privacy/": page(f"Privacy policy - {SITE}", f"Privacy policy for {SITE}.", "privacy/", privacy, today)}
 
 
@@ -4120,6 +4300,7 @@ def main():
     if movers_on():
         write_movers_fragments()
         write_coinmood()
+        jr_load(); jr_write(datetime.now(timezone.utc))
     if fx and MODS.get("currency", True):
         for c in CURS:
             if c["code"] in fx:
