@@ -3602,6 +3602,12 @@ def run_gift(now):
     write("movers/gift.html", gift_inner(d, now))
 
 
+def run_gift_only():
+    """Quick refresh of the GIFT Nifty panel alone (used every few minutes between full live refreshes)."""
+    os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
+    run_gift(datetime.now(timezone.utc))
+
+
 def gift_inner(d, now):
     last = d.get("last")
     if not last:
@@ -3629,6 +3635,8 @@ def gift_inner(d, now):
     else:
         h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:40 pm IST.</p>'
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
+    if d.get("err"):
+        h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
     m = gn_moods(d["hist"])
     rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}</td></tr>' if m[tf][0] is not None
                     else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
@@ -4481,6 +4489,10 @@ def run_live():
     """Light refresh: crypto prices always, Indian index prices and the mood only in market hours.
     Updates docs/live.json only; the pages themselves are rebuilt by the daily run."""
     now = datetime.now(timezone.utc)
+    try:
+        run_gift(now)
+    except Exception as e:
+        print("[gift nifty] skipped:", e, file=sys.stderr)
     path = os.path.join(OUT, "live.json")
     cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
     out = {k: cur.get(k, {}) for k in ("crypto", "idx", "mood", "gl", "gm", "series", "ts", "gfail")}
@@ -4548,10 +4560,6 @@ def run_live():
     os.makedirs(OUT, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
-    try:
-        run_gift(now)
-    except Exception as e:
-        print("[gift nifty] skipped:", e, file=sys.stderr)
     try:
         run_live_movers(now)
         try:
@@ -4800,4 +4808,4 @@ def main():
 
 
 if __name__ == "__main__":
-    run_backtest() if "--backtest" in sys.argv else run_probe() if "--probe" in sys.argv else (run_live() if "--live" in sys.argv else main())
+    run_backtest() if "--backtest" in sys.argv else run_probe() if "--probe" in sys.argv else (run_gift_only() if "--gift" in sys.argv else run_live() if "--live" in sys.argv else main())
