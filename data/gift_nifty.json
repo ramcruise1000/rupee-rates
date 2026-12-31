@@ -1,1 +1,1 @@
-{"hist":[[1798679186,25224.0]],"closes":{},"last":25224.0,"t":1798679186,"err":""}
+{"hist":[[1798679186,25224.0],[1798680635,25191.5]],"closes":{},"last":25191.5,"t":1798680635,"err":"","src":"NSE","raw":{"instrumenttype":"FUTIDX","symbol":"NIFTY","expirydate":"25-Jan-2027","optiontype":"-","strikeprice":0,"lastprice":25191.5,"daychange":-66,"perchange":-0.26,"contractstraded":332,"timestmp":"31-Dec-2026 06:59","id":"0/NIFTYFUTIDX25-Jan-2027--"},"close_t":{}}
