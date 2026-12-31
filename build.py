@@ -3600,7 +3600,7 @@ def search_json():
 
 # ---------------------------------------------------------------- GIFT Nifty futures: price, price at the Indian close, and mood from our own saved samples
 GN_PATH = os.path.join(DATA, "gift_nifty.json")
-GN_CLOSE = (15, 45)   # Nifty futures last trade at 15:45 IST; the GIFT Nifty price at that moment is saved as the Indian close
+GN_CLOSE = (15, 40)   # the Indian market closes at 15:40 IST; the GIFT Nifty price at that moment is saved as the Indian close
 GN_TF = (("15m", "15 min", 900, {"ma": 16, "vl": 32, "range": 64, "ret": 4, "vw": 8, "ma_txt": "4-hour", "range_txt": "16-hour", "ret_txt": "1 hour"}),
          ("1h", "1 hour", 3600, {"ma": 12, "vl": 24, "range": 48, "ret": 4, "vw": 6, "ma_txt": "12-hour", "range_txt": "48-hour", "ret_txt": "4 hours"}),
          ("1d", "1 day", "d", {"ma": 10, "vl": 20, "range": 30, "ret": 3, "vw": 6, "ma_txt": "10-day", "range_txt": "30-day", "ret_txt": "3 days"}),
@@ -3758,7 +3758,7 @@ def gn_fetch():
 
 
 def gn_hours(now):
-    """Is the Indian cash market open (9:15 to 15:45 IST on weekdays)?"""
+    """Is the Indian cash market open (9:15 to 15:40 IST on weekdays)?"""
     t = now + IST
     return t.weekday() < 5 and (9, 15) <= (t.hour, t.minute) < GN_CLOSE
 
@@ -3835,7 +3835,7 @@ def run_gift(now):
         d["err"] = str(e)[:90]
         print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
     d["tries"] = list(GN_TRIES)
-    # the price at the Indian close: the last sample from 15:15 to 15:45 IST, or the first one up to 3 hours after
+    # the price at the Indian close: the last sample from 15:10 to 15:40 IST, or the first one up to 3 hours after
     t = now + IST
     day = t.date().isoformat()
     if t.weekday() < 5 and (t.hour, t.minute) >= GN_CLOSE and day not in d["closes"]:
@@ -3937,7 +3937,7 @@ def gift_inner(d, now):
             ct = (d.get("close_t") or {}).get(ck)
             base = datetime(int(ck[:4]), int(ck[5:7]), int(ck[8:]), *GN_CLOSE, tzinfo=timezone.utc) - IST
         apx = "" if fb else f", approx., sampled {(datetime.fromtimestamp(ct, timezone.utc) + IST).strftime('%H:%M')} IST" if ct and abs(ct - base.timestamp()) > 900 else ""
-        h += (f'<p class="mut">{"Previous close, from the data feed (our own 3:45 pm IST close is saved after the next close)" if fb else ("Previous Indian close" if infl else "At Indian market close") + f" ({esc(lab)}, 3:45 pm IST{apx})"}</p><p><b>{close:,.2f}</b></p>'
+        h += (f'<p class="mut">{"Previous close, from the data feed (our own 3:40 pm IST close is saved after the next close)" if fb else ("Previous Indian close" if infl else "At Indian market close") + f" ({esc(lab)}, 3:40 pm IST{apx})"}</p><p><b>{close:,.2f}</b></p>'
               f'<p class="{cls}">{"Now vs that close" if not infl else "Change"}: {diff:+,.2f} ({diff / close * 100:+.2f}%)</p>')
         if not infl:
             pc_ = diff / close * 100
@@ -3948,9 +3948,9 @@ def gift_inner(d, now):
             else:
                 bd, bc, bt = "Red", "down", "Indicates a gap-down (red) open for Nifty"
             h += (f'<p class="{bc}" style="font-weight:700;font-size:1.05em;margin:.4em 0 .1em">{"▲" if bc == "up" else "▼" if bc == "down" else "●"} {bt}</p>'
-                  '<p class="mut">Based on GIFT Nifty now versus its 3:45 pm IST close. It is an early hint, not a guarantee; the real open can differ.</p>')
+                  '<p class="mut">Based on GIFT Nifty now versus its 3:40 pm IST close. It is an early hint, not a guarantee; the real open can differ.</p>')
     else:
-        h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:45 pm IST.</p>'
+        h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:40 pm IST.</p>'
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
     if d.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
