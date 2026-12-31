@@ -3673,7 +3673,19 @@ def run_gift(now):
 def run_gift_only():
     """Quick refresh of the GIFT Nifty panel alone (used every few minutes between full live refreshes)."""
     os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
-    run_gift(datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    run_gift(now)
+    # self-heal: if the prices on the main page have gone stale (a failed full refresh), run the full refresh now
+    try:
+        cur = json.load(open(os.path.join(OUT, "live.json"), encoding="utf-8"))
+        ts = cur.get("ts", {})
+        age = lambda k: (int(now.timestamp()) - ts[k]) / 60 if ts.get(k) else 999
+        stale = age("crypto") > 22 or (market_open(now) and age("idx") > 22)
+    except Exception:
+        stale = True
+    if stale:
+        print("[gift] main-page prices are stale, running the full live refresh", file=sys.stderr)
+        run_live()
 
 
 def gift_inner(d, now):
