@@ -2563,7 +2563,7 @@ JR_DIRTY = set()
 JR_INTRA = ("15m", "1h", "4h")           # intraday time frames
 # Intraday rule per market: no new signal in the last 2 hours before the close, and anything still running is closed at the close.
 # (time zone, open, last time a signal may be issued, close), all in that market's own local time
-JR_SESS = {"India": ("Asia/Kolkata", (9, 15), (13, 30), (15, 30)), "US": ("America/New_York", (9, 30), (14, 0), (16, 0))}
+JR_SESS = {"India": ("Asia/Kolkata", (9, 15), (13, 30), (15, 10)), "US": ("America/New_York", (9, 30), (14, 0), (16, 0))}
 
 
 def jr_loc(g, ts):
@@ -2633,12 +2633,17 @@ def jr_update(frames, now):
             eod = e["g"] in JR_SESS and e["f"] in JR_INTRA
             sess_end = jr_sess_end(e["g"], e["t0"]) if eod else 0
             eod = eod and ts_now >= sess_end
-            if R <= -JR_STOP:
+            if eod:
+                # square-off time reached: the trade ends at the price of the bar that holds that moment (else the last price)
+                dl = r.get("dlo") or []
+                sq = dl[3] if len(dl) > 3 and dl[3] and dl[2] and jr_loc(e["g"], dl[2]).date() == jr_loc(e["g"], e["t0"]).date() else None
+                pxx = sq if sq else px
+                Rx = e["d"] * (pxx - e["px"]) / e["risk"]
+                e.update(st="eod", t1=min(t, sess_end) if not sq else sess_end, px1=pxx, R=round(Rx, 2))
+            elif R <= -JR_STOP:
                 e.update(st="stop", t1=t, px1=px, R=-JR_STOP)
             elif R >= JR_TARGET:
                 e.update(st="target", t1=t, px1=px, R=JR_TARGET)
-            elif eod:
-                e.update(st="eod", t1=min(t, sess_end), px1=px, R=round(R, 2))   # the market has closed: the trade ends at the last price
             elif el >= LRN_H:
                 e.update(st="time", t1=t, px1=px, R=round(R, 2))
             elif ts_now - e["t0"] > JR_VOID * LRN_H * bar:
@@ -2703,7 +2708,7 @@ def jr_price(e, x):
     return f"{cur}{x:,.{d}f}"
 
 
-JR_ST = {"open": "Running", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "eod": "Closed at market close", "void": "Void (never scored)"}
+JR_ST = {"open": "Running", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "eod": "Squared off at close", "void": "Void (never scored)"}
 
 
 def jr_trades(es, FL, running=False):
@@ -2915,10 +2920,10 @@ master.csv       every trade since the journal began, rebuilt on each refresh fr
 summary.csv      one line per day, market and time frame: signals, finished, target hit, stopped, win rate, average R, total R, profit factor.
 The website also offers each day as a CSV (journal/days/DATE.csv).
 Columns: id, day_ist, opened_ist, weekday, time_frame, market, asset, source, pattern, direction (buy/sell), entry, stop, target,
-status (open, stop, target, time, eod = closed at the market close, void), closed_ist, exit, result_R, pct_move (in the trade direction), minutes_held, best_R, worst_R,
+status (open, stop, target, time, eod = squared off at 3:10 pm IST for India, 4:00 pm New York for US, void), closed_ist, exit, result_R, pct_move (in the trade direction), minutes_held, best_R, worst_R,
 why (the logic that issued the signal). R = reward for risk: -1 is the stop, +1.5 the target. All times are Indian Standard Time.
 Rules: stop = 1 normal swing, target = 1.5 swings, a trade closes at stop, target or after 3 bars; unscored after 10 horizons = void.
-Intraday signals (15m, 1h, 4h) for Indian and US stocks are issued only until 2 hours before the close (1:30 pm IST; 2:00 pm New York) and closed at the market close (3:30 pm IST; 4:00 pm New York), status eod.
+Intraday signals (15m, 1h, 4h) for Indian and US stocks are issued only until 2 hours before the close (1:30 pm IST; 2:00 pm New York) and closed at the square-off time (3:10 pm IST; 4:00 pm New York), status eod.
 A statistical record, not advice.
 """
 
@@ -2928,7 +2933,7 @@ def journal_page(today):
     body = (f'<h1>Signal journal</h1><style>.jf button,.gf button{{font:inherit;font-size:.85rem;padding:4px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}}.jf button.on,.gf button.on{{background:var(--acc);color:#fff;border-color:var(--acc)}}.gf{{position:sticky;top:0;z-index:15;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}}</style>'
             f'<p class="mut">All times on this page are Indian Standard Time (IST, UTC+5:30). Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
             f'Nothing is deleted or edited afterwards, so this is an honest record of how the signals actually did. It is a statistical record, not advice or a promise of future results.</p>'
-            f'<p class="mut"><b>Rules.</b> Intraday signals (15 min, 1 hour and 4 hours) for Indian and US stocks are issued only from the market open until 2 hours before the close (1:30 pm IST for India, 2:00 pm New York time for the US), and any of them still running is closed at the market close (3:30 pm IST, 4:00 pm New York time), so nothing is carried overnight. A signal appears only when its pattern is passing the winning test at that moment; if a time frame shows no signal, no pattern in it qualifies right now.</p>'
+            f'<p class="mut"><b>Rules.</b> Intraday signals (15 min, 1 hour and 4 hours) for Indian and US stocks are issued only from the market open until 2 hours before the close (1:30 pm IST for India, 2:00 pm New York time for the US), and any of them still running is closed at the market close (3:10 pm IST, 4:00 pm New York time), so nothing is carried overnight. A signal appears only when its pattern is passing the winning test at that moment; if a time frame shows no signal, no pattern in it qualifies right now.</p>'
             f'<div class="gf"><span class="mut">Show my market:</span> {chips}</div>'
             f'<div id="jr">{jr_fragment(datetime.now(timezone.utc))}</div>'
             f'''<script>(function(){{var b="{esc(url(""))}",M="all",T="all",J=document.getElementById("jr"),G=document.querySelector(".gf"),DAY="";
@@ -3077,7 +3082,10 @@ def mv_day_low(a, D):
     while i > 0 and ts[i] - ts[i - 1] < 4 * 3600:    # the session starts after the last gap of 4 hours or more
         i -= 1
     lo, hi = min(S["l"][i:]), max(S["h"][i:])
-    return [lo, hi, ts[i]] if lo > 0 else None
+    se = jr_sess_end(a["g"], ts[-1])
+    j = max((k for k in range(i, len(ts)) if ts[k] <= se), default=None)   # the 15-minute bar that holds the square-off moment
+    sq = S["c"][j] if j is not None and ts[-1] >= se - 900 else None
+    return [lo, hi, ts[i], sq] if lo > 0 else None
 
 
 def mv_refresh(a, markets, which, now):
