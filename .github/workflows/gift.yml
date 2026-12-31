@@ -1,0 +1,39 @@
+name: GIFT Nifty price
+
+# A separate, light job that refreshes only the GIFT Nifty panel. It does not depend on the Live refresh loop,
+# so the panel keeps moving even if that loop is late or restarted. GitHub may delay scheduled runs by a few minutes.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gift-price
+  cancel-in-progress: false
+
+jobs:
+  gift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refresh the GIFT Nifty panel
+        run: |
+          git config user.name "rate-bot"
+          git config user.email "rate-bot@users.noreply.github.com"
+          python build.py --gift-only || echo "::warning::GIFT Nifty refresh failed"
+          git add docs/movers/gift.html data/gift_nifty.json
+          if ! git diff --cached --quiet; then
+            git commit -q -m "GIFT Nifty price"
+            for i in 1 2 3 4; do
+              git push -q && break
+              git pull --rebase -X ours -q || git rebase --abort || true
+              sleep 4
+            done
+          fi
