@@ -46,7 +46,9 @@ jobs:
               git commit -q -m "Live update"
               for i in 1 2 3; do
                 git push -q && break
-                git pull --rebase -X ours -q || git rebase --abort || true
+                git stash -u -q || true
+                git pull --rebase -X theirs -q || git rebase --abort || true
+                git stash drop -q || true
                 sleep 5
               done
             fi
@@ -64,7 +66,9 @@ jobs:
                 git commit -q -m "GIFT Nifty price"
                 for i in 1 2 3; do
                   git push -q && break
-                  git pull --rebase -X ours -q || git rebase --abort || true
+                  git stash -u -q || true
+                  git pull --rebase -X theirs -q || git rebase --abort || true
+                  git stash drop -q || true
                   sleep 5
                 done
               fi

@@ -31,9 +31,14 @@ jobs:
           git add docs/movers/gift.html data/gift_nifty.json
           if ! git diff --cached --quiet; then
             git commit -q -m "GIFT Nifty price"
-            for i in 1 2 3 4; do
-              git push -q && break
-              git pull --rebase -X ours -q || git rebase --abort || true
+            ok=0
+            for i in 1 2 3 4 5; do
+              if git push -q; then ok=1; break; fi
+              # another job pushed first: put our newest price on top of its work (our files win any conflict)
+              git stash -u -q || true
+              git pull --rebase -X theirs -q || git rebase --abort || true
+              git stash drop -q || true
               sleep 4
             done
+            [ "$ok" = 1 ] || echo "::warning::could not push the GIFT Nifty price"
           fi
