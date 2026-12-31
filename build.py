@@ -3632,6 +3632,16 @@ def gift_inner(d, now):
         apx = f", approx., sampled {(datetime.fromtimestamp(ct, timezone.utc) + IST).strftime('%H:%M')} IST" if ct and abs(ct - base.timestamp()) > 900 else ""
         h += (f'<p class="mut">{"Previous Indian close" if infl else "At Indian market close"} ({esc(lab)}, 3:40 pm IST{apx})</p><p><b>{close:,.2f}</b></p>'
               f'<p class="{cls}">{"Now vs that close" if not infl else "Change"}: {diff:+,.2f} ({diff / close * 100:+.2f}%)</p>')
+        if not infl:
+            pc_ = diff / close * 100
+            if abs(pc_) < 0.05:
+                bd, bc, bt = "Flat", "", "Indicates a flat open for Nifty"
+            elif diff > 0:
+                bd, bc, bt = "Green", "up", "Indicates a gap-up (green) open for Nifty"
+            else:
+                bd, bc, bt = "Red", "down", "Indicates a gap-down (red) open for Nifty"
+            h += (f'<p class="{bc}" style="font-weight:700;font-size:1.05em;margin:.4em 0 .1em">{"▲" if bc == "up" else "▼" if bc == "down" else "●"} {bt}</p>'
+                  '<p class="mut">Based on GIFT Nifty now versus its 3:40 pm IST close. It is an early hint, not a guarantee; the real open can differ.</p>')
     else:
         h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:40 pm IST.</p>'
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
