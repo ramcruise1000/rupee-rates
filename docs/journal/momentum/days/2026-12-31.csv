@@ -1,0 +1,7 @@
+id,day_local,market,asset,type,triggered_ist,trigger_price,reference_low_or_high,move_at_trigger_pct,latest_price,change_since_trigger_pct,best_after_pct,worst_after_pct,day_range_pct,final_price,final_change_from_trigger_pct,finished
+M2026-12-31-3,2026-12-31,India,Exide Industries,rise,2026-12-31 15:30,408.55,387.1,5.54,408.55,0.0,0.0,0.0,6.74,408.55,0.0,yes
+M2026-12-31-4,2026-12-31,India,Yes Bank,fall,2026-12-31 15:30,21.02,22.0,4.45,21.02,0.0,0.0,0.0,8.75,21.02,0.0,yes
+M2026-12-31-5,2026-12-31,India,Bajaj Auto,rise,2026-12-31 15:30,10840.0,10321.0,5.03,10840.0,0.0,0.0,0.0,5.03,10840.0,0.0,yes
+M2026-12-31-6,2026-12-31,India,Angel One,rise,2026-12-31 15:30,388.8,372.55,4.36,388.8,0.0,0.0,0.0,4.7,388.8,0.0,yes
+M2026-12-31-1,2026-12-31,US,Coinbase,fall,2026-12-31 22:01,94.585,98.713,4.18,94.585,0.0,0.0,0.0,4.43,,,no
+M2026-12-31-2,2026-12-31,US,Strategy (MicroStrategy),fall,2026-12-31 22:01,64.67,67.67,4.43,64.67,0.0,0.0,0.0,4.78,,,no
