@@ -712,7 +712,17 @@ def live_script():
     return "<script>" + LIVE_JS.replace("__LIVE_URL__", url("live.json")) + "</script>"
 
 
+def side_panels():
+    """The left and right panels for pages other than the home page: empty shells that the page script fills from the saved fragments."""
+    if not movers_on():
+        return ""
+    return ('<aside class="trend" id="trend"></aside>' + trend_js() + '<div class="lside">' + '<aside class="gn" id="gn"></aside>' + gift_js() +
+            sf_html() + sf_js() + '</div>')
+
+
 def page(title, desc, path, body, today, jsonld=None):
+    if 'class="lside"' not in body:
+        body = side_panels() + body
     ads = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={esc(ADSENSE)}" '
            f'crossorigin="anonymous"></script>') if ADSENSE else ""
     ld = f'<script type="application/ld+json">{json.dumps(jsonld)}</script>' if jsonld else ""
@@ -2178,7 +2188,7 @@ def fetch_ohlc(sym, base, hl=None):
     if len(c) < 30:
         raise RuntimeError("too few bars for " + sym)
     k = MV_FETCH[base][2]
-    return {"c": c[-k:], "h": h[-k:], "l": l[-k:], "v": v[-k:], "t": ts[-1]}
+    return {"c": c[-k:], "h": h[-k:], "l": l[-k:], "v": v[-k:], "t": ts[-1], "ts": ts[-k:]}
 
 
 def merge_stub_bars(sym, c, h, l, v, ts):
@@ -3013,6 +3023,21 @@ def mv_is_open(a, now):
     return {"india": market_open, "us": us_open, "crypto": lambda n: True, "global": globals_open}[a["mkt"]](now)
 
 
+def mv_day_low(a, D):
+    """Low of the latest trading session for stocks, from the 15-minute bars: [low, session high], or None."""
+    if a["kind"] != "ohlc" or a["g"] not in ("India", "US"):
+        return None
+    S = D.get("m15")
+    ts = (S or {}).get("ts")
+    if not ts or len(ts) != len(S["l"]):
+        return None
+    i = len(ts) - 1
+    while i > 0 and ts[i] - ts[i - 1] < 4 * 3600:    # the session starts after the last gap of 4 hours or more
+        i -= 1
+    lo, hi = min(S["l"][i:]), max(S["h"][i:])
+    return [lo, hi, ts[i]] if lo > 0 else None
+
+
 def mv_refresh(a, markets, which, now):
     """Fetch the bars for one asset and store a stats row for every frame they cover. Returns False if nothing could be fetched."""
     D, ok = {}, False
@@ -3038,6 +3063,7 @@ def mv_refresh(a, markets, which, now):
                     ok = True
                 except Exception as e:
                     print(f"[movers] {a['ysym']} {tf}: {e}", file=sys.stderr)
+    dlo = mv_day_low(a, D)
     for f, _, _ in MV_FRAMES:
         if which == "intra" and f not in MV_INTRA:
             continue
@@ -3055,6 +3081,7 @@ def mv_refresh(a, markets, which, now):
             print(f"[movers] learn {a['key']} {f}: {e}", file=sys.stderr)
             r["vf"] = None
         r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=a["key"], slug=a.get("slug"), fo=a.get("fo"), t=int(S.get("t") or now.timestamp()))
+        r["dlo"] = dlo
         if a["kind"] == "ohlc" and a["g"] in ("Crypto", "India", "US") and not (a["g"] == "Crypto" and a["sym"].upper() in ("BTC", "ETH")) and f in COIN_TF:
             try:   # our own fear/greed score for this coin on this time frame (same method as the market cards)
                 m = mood_g(S["c"], COIN_TF[f])
@@ -3066,7 +3093,7 @@ def mv_refresh(a, markets, which, now):
 
 
 COIN_TF = {"15m": "15min", "1h": "hourly", "1d": "daily", "1w": "weekly", "1m": "monthly"}
-MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "vf", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc", "md")
+MV_KEYS = ("price", "ret1", "z", "volr", "score", "atr", "agree", "t", "vf", "pat", "an", "piv", "ppiv", "r10", "v10", "tr", "ev", "pc", "md", "dlo")
 MV_FILES = {"intra": (os.path.join(DATA, "movers_intra.json"), MV_INTRA),
             "daily": (os.path.join(DATA, "movers_daily.json"), ("1d", "1w", "1m"))}
 
@@ -3085,8 +3112,10 @@ def mv_load():
             for k, vals in d["rows"].get(f, {}).items():
                 a = meta.get(k)
                 if a:
-                    if len(vals) == len(MV_KEYS) - 1:   # a file saved before the learning fields existed
+                    if len(vals) == len(MV_KEYS) - 2:   # a file saved before the learning fields existed
                         vals = vals[:8] + [None] + vals[8:]
+                    if len(vals) == len(MV_KEYS) - 1:   # a file saved before the intraday low existed
+                        vals = list(vals) + [None]
                     r = dict(zip(MV_KEYS, vals))
                     r.update(name=a["name"], sym=a["sym"], g=a["g"], cur=a["cur"], key=k, slug=a.get("slug"), fo=a.get("fo"))
                     ROWS[f][k] = r
@@ -3101,7 +3130,8 @@ def mv_save(parts=("intra", "daily")):
         def pack(r):   # the study fields are only needed for rows that can appear in a list
             v = [r.get(x) for x in MV_KEYS]
             if abs(r["score"]) < keep_min and abs(r["z"]) < 1.5 and not r.get("ev") and r.get("pc") is None:
-                v[10:-1] = [None] * (len(MV_KEYS) - 11)
+                v[10:-2] = [None] * (len(MV_KEYS) - 12)
+                v[-1] = r.get("dlo")
             return v
         rows = {f: {k: pack(r) for k, r in ROWS[f].items()} for f in frames}
         with open(path, "w", encoding="utf-8") as fh:
@@ -3444,6 +3474,9 @@ def mv_panel(f):
 </div>"""
 
 
+LOW_MOVE = 4.0   # percent above the day's low for the "moved from lows" list
+
+
 def trend_html():
     """Watch panel: biggest movers and the watchlist of winning patterns, for 15 min and 1 hour. The page script filters by time frame and market."""
     if not ROWS.get("15m"):
@@ -3454,7 +3487,20 @@ def trend_html():
         sl = r.get("slug")
         nm = f'<a href="{url(sl + "-today/")}">{nm}</a>' if sl else nm
         return f'<li data-g="{esc(mv_g(r))}">{nm} <span class="mut">{esc(r["g"])}</span><span class="tp">{pct_html(r["chg"] if r.get("chg") is not None else r.get("ret1", 0))}</span>{extra}</li>'
-    out = ('<h3>Trending now</h3><div class="tt"><button data-f="15m" class="on">15 min</button><button data-f="1h">1 hour</button></div>'
+    lows = []
+    for r in ROWS["15m"].values():
+        d_ = r.get("dlo")
+        if d_ and r.get("price") and r["g"] in ("India", "US") and d_[0] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
+            up = (r["price"] / d_[0] - 1) * 100
+            if up >= LOW_MOVE:
+                lows.append((up, r, d_[0]))
+    lows.sort(key=lambda x: -x[0])
+    ll = "".join(f'<li data-g="{esc(mv_g(r))}">' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
+                 f' <span class="mut">{esc(r["g"])}</span><span class="tp up">+{up:.1f}%</span><div class="mut">Low {r["cur"]}{lo:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
+                 for up, r, lo in lows[:60])
+    out = (f'<div class="tl"><h3>Top intraday stocks that have moved {LOW_MOVE:g}% from their lows today</h3><ul data-n="8">{ll}'
+           f'<li class="mut none">No stock is {LOW_MOVE:g}% above its low right now.</li></ul></div>'
+           '<h3>Trending now</h3><div class="tt"><button data-f="15m" class="on">15 min</button><button data-f="1h">1 hour</button></div>'
            '<div class="tc"><button data-g="all" class="on">All</button><button data-g="India">India</button><button data-g="FO">India F&amp;O</button>'
            '<button data-g="US">US</button><button data-g="Crypto">Crypto</button><button data-g="Global">Global</button></div>')
     for f in ("15m", "1h"):
@@ -3478,12 +3524,13 @@ def trend_js():
     return """<script>(function(){var t=document.getElementById("trend"),b="%s",cur="15m",grp="all";
 function ap(){t.querySelectorAll(".tt button").forEach(function(x){x.className=x.getAttribute("data-f")===cur?"on":""});
 t.querySelectorAll(".tc button").forEach(function(x){x.className=x.getAttribute("data-g")===grp?"on":""});
-t.querySelectorAll(".tf").forEach(function(d){d.hidden=d.getAttribute("data-f")!==cur;d.querySelectorAll("ul").forEach(function(u){var n=+u.getAttribute("data-n"),k=0;
+t.querySelectorAll(".tf,.tl").forEach(function(d){d.hidden=d.hasAttribute("data-f")&&d.getAttribute("data-f")!==cur;d.querySelectorAll("ul").forEach(function(u){var n=+u.getAttribute("data-n"),k=0;
 u.querySelectorAll("li[data-g]").forEach(function(l){var m=grp==="all"||(" "+l.getAttribute("data-g")+" ").indexOf(" "+grp+" ")>=0;if(m)k++;l.hidden=!(m&&k<=n)});
 var z=u.querySelector(".none");if(z)z.hidden=k>0})})}
 t.addEventListener("click",function(e){var x=e.target.closest("button");if(x){if(x.hasAttribute("data-f"))cur=x.getAttribute("data-f");else grp=x.getAttribute("data-g");ap();return}
 if(!e.target.closest("a"))t.classList.toggle("open")});
-ap();setInterval(function(){if(document.hidden)return;fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})},60000)})();</script>""" % url("")
+ap();setInterval(function(){if(document.hidden)return;fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})},60000);
+if(!t.children.length)fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})})();</script>""" % url("")
 
 
 SF_FR = (("15m", "15 min"), ("1h", "1 hour"), ("4h", "4 hours"), ("1d", "Today"))
@@ -3820,7 +3867,8 @@ def gift_html():
 
 def gift_js():
     return """<script>(function(){var g=document.getElementById("gn"),b="__B__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})},60000)})();</script>""".replace("__B__", url(""))
+setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})},60000);
+if(!g.children.length)fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})})();</script>""".replace("__B__", url(""))
 
 
 def sf_html():
