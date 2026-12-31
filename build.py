@@ -14,6 +14,7 @@ If a source fails, the last good copy (data/cache_*.json) is used and labelled.
 Offline test:  python tests/make_fixtures.py && REMIT_FIXTURE_DIR=tests/fixtures python build.py
 """
 import html
+from zoneinfo import ZoneInfo
 import json
 import os
 import shutil
@@ -2495,6 +2496,8 @@ def lrn_signals(f):
         rec = (LRN.get(f) or {}).get(r["g"])
         if not d or not vf or not rec:
             continue
+        if not jr_intra_ok(r["g"], f, r.get("t") or 0, datetime.now(timezone.utc)):
+            continue
         best = None
         for key, filt in [(pat, False)] + [(f"{pat}:{LRN_FILT[j][0]}", True) for j in range(5) if vf[0] >> j & 1]:
             x = rec["var"].get(key)
@@ -2557,6 +2560,29 @@ JR_VOID = 10                       # an entry never scored within this many hori
 JR_KEYS = ("id", "f", "key", "name", "g", "src", "pat", "d", "t0", "px", "stop", "tgt", "risk", "st", "t1", "px1", "R", "mfe", "mae")
 JR = {}      # {"YYYY-MM-DD": [entry dict, ...]} entries grouped by the day they were opened (IST)
 JR_DIRTY = set()
+JR_INTRA = ("15m", "1h", "4h")           # intraday time frames
+# Intraday rule per market: no new signal in the last 2 hours before the close, and anything still running is closed at the close.
+# (time zone, open, last time a signal may be issued, close), all in that market's own local time
+JR_SESS = {"India": ("Asia/Kolkata", (9, 15), (13, 30), (15, 30)), "US": ("America/New_York", (9, 30), (14, 0), (16, 0))}
+
+
+def jr_loc(g, ts):
+    return datetime.fromtimestamp(ts, ZoneInfo(JR_SESS[g][0]))
+
+
+def jr_sess_end(g, t0):
+    """Timestamp of the market close on the day the trade was opened."""
+    l = jr_loc(g, t0)
+    return int(datetime(l.year, l.month, l.day, *JR_SESS[g][3], tzinfo=ZoneInfo(JR_SESS[g][0])).timestamp())
+
+
+def jr_intra_ok(g, f, t0, now):
+    """Rule: intraday signals (15 min, 1 hour, 4 hours) for Indian and US stocks are issued only today, from the open until 2 hours before the close."""
+    if g not in JR_SESS or f not in JR_INTRA or FIX:
+        return True
+    _, op, cut, _ = JR_SESS[g]
+    n, o = jr_loc(g, int(now.timestamp())), jr_loc(g, t0)
+    return o.date() == n.date() and op <= (n.hour, n.minute) < cut and (o.hour, o.minute) < cut
 
 
 def jr_load(days=None):
@@ -2594,6 +2620,9 @@ def jr_update(frames, now):
             r = (ROWS.get(e["f"]) or {}).get(e["key"])
             bar = LRN_BARSEC[e["f"]]
             if not r or not r.get("price"):
+                if e["g"] in JR_SESS and e["f"] in JR_INTRA and ts_now >= jr_sess_end(e["g"], e["t0"]) + 3600:
+                    e["st"] = "void"; e["t1"] = ts_now; JR_DIRTY.add(day)
+                    continue
                 if ts_now - e["t0"] > JR_VOID * LRN_H * bar:
                     e["st"] = "void"; e["t1"] = ts_now; JR_DIRTY.add(day)
                 continue
@@ -2601,10 +2630,15 @@ def jr_update(frames, now):
             R = e["d"] * (px - e["px"]) / e["risk"]
             e["mfe"], e["mae"] = round(max(e["mfe"], R), 2), round(min(e["mae"], R), 2)
             el = (t - e["t0"]) / bar
+            eod = e["g"] in JR_SESS and e["f"] in JR_INTRA
+            sess_end = jr_sess_end(e["g"], e["t0"]) if eod else 0
+            eod = eod and ts_now >= sess_end
             if R <= -JR_STOP:
                 e.update(st="stop", t1=t, px1=px, R=-JR_STOP)
             elif R >= JR_TARGET:
                 e.update(st="target", t1=t, px1=px, R=JR_TARGET)
+            elif eod:
+                e.update(st="eod", t1=min(t, sess_end), px1=px, R=round(R, 2))   # the market has closed: the trade ends at the last price
             elif el >= LRN_H:
                 e.update(st="time", t1=t, px1=px, R=round(R, 2))
             elif ts_now - e["t0"] > JR_VOID * LRN_H * bar:
@@ -2636,6 +2670,8 @@ def jr_update(frames, now):
             continue
         k = (f, r["key"], d, src)
         t0 = r.get("t") or ts_now
+        if not jr_intra_ok(r["g"], f, t0, now):
+            continue
         if k in openk or t0 - lastk.get(k, 0) < LRN_H * LRN_BARSEC[f]:
             continue
         risk = r["price"] * vf[1] / 1e4 * LRN_H ** 0.5 * JR_STOP
@@ -2650,7 +2686,7 @@ def jr_update(frames, now):
 
 
 def jr_stat(es):
-    c = [e for e in es if e["st"] in ("stop", "target", "time")]
+    c = [e for e in es if e["st"] in ("stop", "target", "time", "eod")]
     if not c:
         return {"n": 0, "open": sum(1 for e in es if e["st"] == "open")}
     w = [e for e in c if e["R"] > 0]
@@ -2667,7 +2703,7 @@ def jr_price(e, x):
     return f"{cur}{x:,.{d}f}"
 
 
-JR_ST = {"open": "Running", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "void": "Void (never scored)"}
+JR_ST = {"open": "Running", "stop": "Stopped out", "target": "Target hit", "time": "Closed at horizon", "eod": "Closed at market close", "void": "Void (never scored)"}
 
 
 def jr_trades(es, FL, running=False):
@@ -2685,6 +2721,8 @@ def jr_trades(es, FL, running=False):
             else:
                 state = "<b>Running</b>"
             until = datetime.fromtimestamp(e["t0"] + LRN_H * LRN_BARSEC[e["f"]], timezone.utc) + IST
+            if e["g"] in JR_SESS and e["f"] in JR_INTRA:
+                until = min(until, datetime.fromtimestamp(jr_sess_end(e["g"], e["t0"]), timezone.utc) + IST)
             state += f'<div class="mut">closes by about {until.strftime("%d %b %H:%M IST" if e["f"] not in ("1d", "1w") else "%d %b")} if no level is hit</div>'
         else:
             state = (f'<b>{esc(JR_ST[e["st"]])}</b>' + ("" if e["R"] is None else f' <b>{e["R"]:+.2f}R</b>') +
@@ -2706,7 +2744,7 @@ def jr_dur(sec):
 
 def jr_done(es, FL):
     """Journal of finished trades: what was triggered, when, at what entry, when and where it ended, and the result."""
-    es = [e for e in es if e["st"] in ("stop", "target", "time", "void")]
+    es = [e for e in es if e["st"] in ("stop", "target", "time", "eod", "void")]
     if not es:
         return '<p class="mut">No trade has finished yet.</p>'
     rows = ""
@@ -2762,7 +2800,7 @@ def jr_fragment(now):
     days = {}
     for dk in sorted(JR):
         for e in JR[dk]:
-            if e["st"] in ("stop", "target", "time"):
+            if e["st"] in ("stop", "target", "time", "eod"):
                 days.setdefault(dk, []).append([dk, e["f"], e["g"], e["R"]])
     flat = [x for v in days.values() for x in v]
     tkey = (now + IST).strftime("%Y-%m-%d")
@@ -2794,7 +2832,9 @@ def jr_fragment(now):
           + " ".join(f'<a href="{url("journal/days/" + d + ".csv")}" download>{d}</a>' for d in sorted(JR, reverse=True)) + '</p></details>')
     nav = (f'<p class="jrnav"><a href="{url("journal/journal.csv")}" download><b>Download journal.csv</b></a> (every trade, opens in Excel) &nbsp; Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
            '<a href="#daybyday">Day by day</a> <a href="#acc">Accuracy by market</a></p>')
-    top = (f'{nav}{dl}{hist}<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
+    cnt = {f: sum(1 for e in JR.get(tkey, []) if e["f"] == f) for f in LRN_WIN}
+    tfl = '<p class="mut">Signals issued today by time frame: ' + ", ".join(f"{f} {n}" for f, n in cnt.items()) + ".</p>"
+    top = (f'{nav}{dl}{hist}<h2 id="running">Running now <span class="cn"></span></h2>{tfl}<p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
            f'and why the signal was issued.</p>{jr_trades(running[:200], FL, True)}'
            f'<h2 id="fintoday">Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}')
     daily = daily.replace('<h3>Day by day</h3>', '<h3 id="daybyday">Day by day</h3>', 1)
@@ -2875,9 +2915,10 @@ master.csv       every trade since the journal began, rebuilt on each refresh fr
 summary.csv      one line per day, market and time frame: signals, finished, target hit, stopped, win rate, average R, total R, profit factor.
 The website also offers each day as a CSV (journal/days/DATE.csv).
 Columns: id, day_ist, opened_ist, weekday, time_frame, market, asset, source, pattern, direction (buy/sell), entry, stop, target,
-status (open, stop, target, time, void), closed_ist, exit, result_R, pct_move (in the trade direction), minutes_held, best_R, worst_R,
+status (open, stop, target, time, eod = closed at the market close, void), closed_ist, exit, result_R, pct_move (in the trade direction), minutes_held, best_R, worst_R,
 why (the logic that issued the signal). R = reward for risk: -1 is the stop, +1.5 the target. All times are Indian Standard Time.
 Rules: stop = 1 normal swing, target = 1.5 swings, a trade closes at stop, target or after 3 bars; unscored after 10 horizons = void.
+Intraday signals (15m, 1h, 4h) for Indian and US stocks are issued only until 2 hours before the close (1:30 pm IST; 2:00 pm New York) and closed at the market close (3:30 pm IST; 4:00 pm New York), status eod.
 A statistical record, not advice.
 """
 
@@ -2887,6 +2928,7 @@ def journal_page(today):
     body = (f'<h1>Signal journal</h1><style>.jf button,.gf button{{font:inherit;font-size:.85rem;padding:4px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}}.jf button.on,.gf button.on{{background:var(--acc);color:#fff;border-color:var(--acc)}}.gf{{position:sticky;top:0;z-index:15;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}}</style>'
             f'<p class="mut">All times on this page are Indian Standard Time (IST, UTC+5:30). Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
             f'Nothing is deleted or edited afterwards, so this is an honest record of how the signals actually did. It is a statistical record, not advice or a promise of future results.</p>'
+            f'<p class="mut"><b>Rules.</b> Intraday signals (15 min, 1 hour and 4 hours) for Indian and US stocks are issued only from the market open until 2 hours before the close (1:30 pm IST for India, 2:00 pm New York time for the US), and any of them still running is closed at the market close (3:30 pm IST, 4:00 pm New York time), so nothing is carried overnight. A signal appears only when its pattern is passing the winning test at that moment; if a time frame shows no signal, no pattern in it qualifies right now.</p>'
             f'<div class="gf"><span class="mut">Show my market:</span> {chips}</div>'
             f'<div id="jr">{jr_fragment(datetime.now(timezone.utc))}</div>'
             f'''<script>(function(){{var b="{esc(url(""))}",M="all",T="all",J=document.getElementById("jr"),G=document.querySelector(".gf"),DAY="";
