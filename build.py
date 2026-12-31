@@ -562,7 +562,7 @@ def collect_globals():
 CSS = """
 :root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
 @media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
-html{scroll-behavior:smooth}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.lside{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}.gn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.gn h3{margin:.4em 0;font-size:1rem}.gn .gb{font-size:1.6rem;font-weight:700;margin:.1em 0}.gn .gp{display:none}.gn h4{margin:.7em 0 .2em}.gn p{margin:.25em 0}.gn .gm{width:100%}.gn .gm td{padding:3px 6px;vertical-align:top}.gn .gm td:first-child{white-space:nowrap}@media(max-width:1459px){.gn{max-height:46px;overflow:hidden}.gn.open{max-height:none}.gn h3{cursor:pointer}.gn .gp{display:inline;font-weight:400;margin-left:6px}.gn .gb{display:none}.gn.open .gb{display:block}.gn.open .gp{display:none}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+html{scroll-behavior:smooth}.jrnav a{display:inline-block;margin:0 6px 6px 0;padding:4px 12px;border:1px solid var(--line);border-radius:16px;text-decoration:none;font-size:.88rem;background:var(--card)}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.lside{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}.gn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.gn h3{margin:.4em 0;font-size:1rem}.gn .gb{font-size:1.6rem;font-weight:700;margin:.1em 0}.gn .gp{display:none}.gn h4{margin:.7em 0 .2em}.gn p{margin:.25em 0}.gn .gm{width:100%}.gn .gm td{padding:3px 6px;vertical-align:top}.gn .gm td:first-child{white-space:nowrap}@media(max-width:1459px){.gn{max-height:46px;overflow:hidden}.gn.open{max-height:none}.gn h3{cursor:pointer}.gn .gp{display:inline;font-weight:400;margin-left:6px}.gn .gb{display:none}.gn.open .gb{display:block}.gn.open .gp{display:none}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
@@ -2777,10 +2777,14 @@ def jr_fragment(now):
     prev = sorted((d for d in JR if d != tkey), reverse=True)[:60]
     sel = ('<select id="jrsel"><option value="">Choose a day</option>' + "".join(
         f'<option value="{d}">{esc(datetime.strptime(d, "%Y-%m-%d").strftime("%a %d %b %Y"))}: {len(JR[d])} trades</option>' for d in prev) + '</select>')
-    top = (f'<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
+    hist = (f'<h2 id="prevdays">Previous days</h2><p class="mut">Pick a day to see every trade triggered that day: the stock, the entry price and time, the exit price and time, and the result.</p>{sel}<div id="jrday"></div>')
+    nav = ('<p class="jrnav">Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
+           '<a href="#daybyday">Day by day</a> <a href="#acc">Accuracy by market</a></p>')
+    top = (f'{hist}{nav}<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
            f'and why the signal was issued.</p>{jr_trades(running[:200], FL, True)}'
-           f'<h2>Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}'
-           f'<h2>Previous days</h2><p class="mut">Pick a day to see every trade triggered that day: the stock, the entry price and time, the exit price and time, and the result.</p>{sel}<div id="jrday"></div>')
+           f'<h2 id="fintoday">Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}')
+    daily = daily.replace('<h3>Day by day</h3>', '<h3 id="daybyday">Day by day</h3>', 1)
+    accs = '<span id="acc"></span>' + accs
     return (f'{sums}{top}{daily}<p class="mut">"R" is the amount risked on a trade: the stop sits 1 normal swing away, the target {JR_TARGET:g} swings away. '
             f'+1.5R means the target was hit, -1R the stop. Results use prices seen at each refresh (every 15 minutes at best), so a quick spike through a level can be missed. '
             f'No costs, slippage or taxes are included. A trade is closed after {LRN_H} bars if neither level was reached.</p>{accs}'
@@ -3585,13 +3589,49 @@ def gn_bars(hist, kind):
     return [last[k] for k in keys]
 
 
-def gn_moods(hist):
+GN_MIN = {"15m": 8, "1h": 6}   # fewest own bars for an early estimate
+
+
+def gn_nifty_proxy(kind, last, ref):
+    """Daily or weekly Nifty closes (saved history) with today's point scaled from the GIFT move since its previous close."""
+    src = cache_get("yahoo_nifty-50") or []
+    if not src or not last or not ref:
+        return []
+    today = (datetime.now(timezone.utc) + IST).date().isoformat()
+    rows = [(x[0][:10], float(x[1])) for x in src if x[0][:10] < today and x[1]]
+    if not rows:
+        return []
+    if kind == "w":
+        wk = {}
+        for dte, c in rows:
+            y = datetime.strptime(dte, "%Y-%m-%d").isocalendar()
+            wk["%d-%02d" % y[:2]] = c
+        closes = [wk[k] for k in sorted(wk)]
+    else:
+        closes = [c for _, c in rows]
+    return closes + [closes[-1] * last / ref]
+
+
+def gn_moods(hist, last=None, ref=None):
     out = {}
     for tf, label, kind, p in GN_TF:
         c = gn_bars(hist, kind)
         need = max(p["ma"], p["vl"], p["ret"]) + 2
-        r = mood_g(c, "daily", p) if len(c) >= need else None
-        out[tf] = [round(r[0]), mood_label(r[0])] if r else [None, f"{len(c)} of {need} bars"]
+        note = ""
+        r = None
+        if len(c) >= need:
+            r = mood_g(c, "daily", p)
+        elif tf in GN_MIN and len(c) >= GN_MIN[tf]:
+            n = len(c)
+            q = dict(p, ma=min(p["ma"], n - 2), vl=min(p["vl"], n - 2), range=min(p["range"], n), vw=min(p["vw"], n - 2), ret=min(p["ret"], n - 2))
+            r = mood_g(c, "daily", q)
+            note = f"early estimate, {n} of {need} bars"
+        elif tf in ("1d", "1w"):
+            pc = gn_nifty_proxy(kind, last, ref)
+            if len(pc) >= need:
+                r = mood_g(pc, "daily", p)
+                note = "Nifty history plus GIFT move"
+        out[tf] = [round(r[0]), mood_label(r[0]), note] if r else [None, f"{len(c)} of {need} bars", ""]
     return out
 
 
@@ -3648,17 +3688,28 @@ def gift_inner(d, now):
     pool = [k for k in cl if k < today] if (infl or (t.weekday() < 5 and (t.hour, t.minute) < (9, 15))) else list(cl)
     ck = max(pool) if pool else None
     close = cl.get(ck) if ck else None
+    fb = False
+    if not close:
+        try:
+            dc = float(str((d.get("raw") or {}).get("daychange")).replace(",", ""))
+        except ValueError:
+            dc = None
+        if dc is not None and last - dc > 0:
+            close, fb, ck = last - dc, True, None
     ago = int(now.timestamp()) - (d.get("t") or 0)
     h = (f'<h3>GIFT Nifty futures <span class="gp">{last:,.2f}</span></h3>')
     h += f'<p class="gb">{last:,.2f}</p>'
     if close:
         diff = last - close
-        lab = datetime.strptime(ck, "%Y-%m-%d").strftime("%a %d %b")
         cls = "up" if diff > 0 else "down" if diff < 0 else ""
-        ct = (d.get("close_t") or {}).get(ck)
-        base = datetime(int(ck[:4]), int(ck[5:7]), int(ck[8:]), *GN_CLOSE, tzinfo=timezone.utc) - IST
-        apx = f", approx., sampled {(datetime.fromtimestamp(ct, timezone.utc) + IST).strftime('%H:%M')} IST" if ct and abs(ct - base.timestamp()) > 900 else ""
-        h += (f'<p class="mut">{"Previous Indian close" if infl else "At Indian market close"} ({esc(lab)}, 3:40 pm IST{apx})</p><p><b>{close:,.2f}</b></p>'
+        if fb:
+            lab, ct, base, apx = "", None, None, ""
+        else:
+            lab = datetime.strptime(ck, "%Y-%m-%d").strftime("%a %d %b")
+            ct = (d.get("close_t") or {}).get(ck)
+            base = datetime(int(ck[:4]), int(ck[5:7]), int(ck[8:]), *GN_CLOSE, tzinfo=timezone.utc) - IST
+        apx = "" if fb else f", approx., sampled {(datetime.fromtimestamp(ct, timezone.utc) + IST).strftime('%H:%M')} IST" if ct and abs(ct - base.timestamp()) > 900 else ""
+        h += (f'<p class="mut">{"Previous close, from the data feed (our own 3:40 pm IST close is saved after the next close)" if fb else ("Previous Indian close" if infl else "At Indian market close") + f" ({esc(lab)}, 3:40 pm IST{apx})"}</p><p><b>{close:,.2f}</b></p>'
               f'<p class="{cls}">{"Now vs that close" if not infl else "Change"}: {diff:+,.2f} ({diff / close * 100:+.2f}%)</p>')
         if not infl:
             pc_ = diff / close * 100
@@ -3681,8 +3732,8 @@ def gift_inner(d, now):
         h += f'<p class="mut">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
         if infl and fa > 1200:
             h += f'<p class="down">This price is {fa // 60} minutes old: the data feed has not updated. It will switch to the next source automatically.</p>'
-    m = gn_moods(d["hist"])
-    rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}</td></tr>' if m[tf][0] is not None
+    m = gn_moods(d["hist"], last, close)
+    rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f' <span class="mut">({esc(m[tf][2])})</span>' if m[tf][2] else ''}</td></tr>' if m[tf][0] is not None
                     else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
     h += (f'<h4>GIFT Nifty mood</h4><table class="gm"><tbody>{rows}</tbody></table>'
           '<p class="mut">Our own 0 to 100 estimate (not the Tickertape MMI), built from this price on shorter windows because history is saved only from when this panel started. '
