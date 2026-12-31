@@ -50,7 +50,38 @@ svg.chart,svg.gauge{width:100%;height:auto}.livebar{max-width:900px;margin:0 aut
 </style></head><body>
 <header><a class="brand" href="/rupee-rates/">Global Market Mood Index</a><nav><a href="/rupee-rates/markets/">Markets</a><a href="/rupee-rates/india-market-mood/">Mood</a><a href="/rupee-rates/global-markets/">Global</a><a href="/rupee-rates/crypto/">Crypto</a><a href="/rupee-rates/journal/">Journal</a><a href="/rupee-rates/#rates">Rates</a><a href="/rupee-rates/about/">About</a><a href="/rupee-rates/privacy/">Privacy</a></nav></header><div class="topbar"><span>Want live charts and alerts for any of these markets? Get TradingView.</span> <a rel="sponsored nofollow noopener" target="_blank" href="https://in.tradingview.com/?aff_id=1178846">Try TradingView</a> <small>Affiliate link</small></div>
 <div class="livebar" id="live-bar" hidden><b>&#9679; Live</b> <span id="live-t"></span>. Prices refresh automatically about every 15 minutes while each market is open; Indian indices only in Indian market hours; exchange rates daily.</div>
-<main><h1>How to send money from Singapore to India</h1>
+<main><aside class="trend" id="trend"></aside><script>(function(){var t=document.getElementById("trend"),b="/rupee-rates/",cur="15m",grp="all";
+function ap(){t.querySelectorAll(".tt button").forEach(function(x){x.className=x.getAttribute("data-f")===cur?"on":""});
+t.querySelectorAll(".tc button").forEach(function(x){x.className=x.getAttribute("data-g")===grp?"on":""});
+t.querySelectorAll(".tf,.tl").forEach(function(d){d.hidden=d.hasAttribute("data-f")&&d.getAttribute("data-f")!==cur;d.querySelectorAll("ul").forEach(function(u){var n=+u.getAttribute("data-n"),k=0;
+u.querySelectorAll("li[data-g]").forEach(function(l){var m=grp==="all"||(" "+l.getAttribute("data-g")+" ").indexOf(" "+grp+" ")>=0;if(m)k++;l.hidden=!(m&&k<=n)});
+var z=u.querySelector(".none");if(z)z.hidden=k>0})})}
+t.addEventListener("click",function(e){var x=e.target.closest("button");if(x){if(x.hasAttribute("data-f"))cur=x.getAttribute("data-f");else grp=x.getAttribute("data-g");ap();return}
+if(!e.target.closest("a"))t.classList.toggle("open")});
+ap();setInterval(function(){if(document.hidden)return;fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})},60000);
+if(!t.children.length)fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})})();</script><div class="lside"><aside class="gn" id="gn"></aside><script>(function(){var g=document.getElementById("gn"),b="/rupee-rates/";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})},60000);
+if(!g.children.length)fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})})();</script><aside class="sf" id="sf"><h3>Check a stock or coin</h3><input id="sfq" type="search" placeholder="Type a name, e.g. TCS or Bitcoin" autocomplete="off"><ul id="sfs"></ul><div id="sfr"><p class="mut">Type a name to see its momentum on 15 min, 1 hour, 4 hours and today, and whether a winning pattern is signalling.</p></div></aside><script>(function(){var s=document.getElementById("sf"),q=document.getElementById("sfq"),ul=document.getElementById("sfs"),r=document.getElementById("sfr"),D=null,b="/rupee-rates/",ld=0;
+function get(cb){if(D&&Date.now()-ld<300000)return cb();fetch(b+"movers/search.json?v="+Date.now()).then(function(x){return x.json()}).then(function(j){D=j;ld=Date.now();cb()}).catch(function(){r.innerHTML="<p class='mut'>The search data is not available yet. It fills in after the next live refresh.</p>"})}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function sug(){var v=q.value.trim().toLowerCase();ul.innerHTML="";if(v.length<1)return;get(function(){var m=D.a.filter(function(a){return a.n.toLowerCase().indexOf(v)>=0||a.s.toLowerCase().indexOf(v)>=0});
+m.sort(function(a,c){return (a.n.toLowerCase().indexOf(v)===0?0:1)-(c.n.toLowerCase().indexOf(v)===0?0:1)});
+ul.innerHTML=m.slice(0,8).map(function(a){return "<li data-i='"+D.a.indexOf(a)+"'>"+esc(a.n)+" <span class='mut'>"+esc(a.g)+"</span></li>"}).join("")||"<li class='mut'>Not in the scan list</li>"})}
+function pc(x){return x==null?"n/a":(x>0?"+":"")+x.toFixed(2)+"%"}
+function show(a){ul.innerHTML="";var up=0,dn=0,h="<h4>"+(a.u?"<a href='"+a.u+"'>"+esc(a.n)+"</a>":esc(a.n))+" <span class='mut'>"+esc(a.g)+"</span></h4>",sigs=[];
+D.fr.forEach(function(fr){var e=a.f[fr[0]];if(!e)return;var z=e[2],rt=e[1],ab=z==null?0:Math.abs(z),str=ab>=2?"strong":ab>=1?"moderate":"quiet",dir=rt>0?"up":rt<0?"down":"flat";
+if(str!=="quiet"){if(rt>0)up++;else if(rt<0)dn++}
+var stale=a.g!=="Crypto"&&e[9]&&Date.now()/1000-e[9]>10800;
+var pt=D.p[e[4]]||["No clear pattern",0],ps;
+if(!pt[1])ps="No clear pattern right now.";else if(e[8]){ps="<b>"+(e[8]>0?"Signal: up":"Signal: down")+".</b> "+esc(pt[0])+" has been winning lately ("+e[6]+"% right way in "+e[7]+" cases).";sigs.push(fr[1]+": "+(e[8]>0?"up":"down"))}
+else if(e[5]==="fail")ps=esc(pt[0])+" is failing lately ("+e[6]+"% right way), so no signal.";else ps=esc(pt[0])+": no proven record yet, so no signal.";
+h+="<div class='sfr'><b>"+fr[1]+"</b>"+(stale?" <span class='mut'>(last session)</span>":"")+"<br>"+esc(e[0])+" <span class='tp'>"+pc(rt)+"</span><div class='mut'>"+str.charAt(0).toUpperCase()+str.slice(1)+" move "+dir+(z!=null?" ("+(z>0?"+":"")+z+" normal swings)":"")+(e[3]?", volume "+e[3]+"x normal":"")+"</div><div>"+ps+"</div></div>"});
+var tilt=up>dn?"Momentum tilts up":dn>up?"Momentum tilts down":"No clear momentum tilt";
+h=h.replace("</h4>","</h4><p><b>"+tilt+"</b> ("+up+" up, "+dn+" down of the time frames with a notable move). "+(sigs.length?"Winning-pattern signals: "+sigs.join(", ")+".":"No winning-pattern signal right now.")+"</p>");
+r.innerHTML=h+"<p class='mut'>Based on our own replay of recent bars. A statistical record, not advice or a forecast.</p>"}
+q.addEventListener("input",sug);q.addEventListener("keydown",function(e){if(e.key==="Enter"){var l=ul.querySelector("li[data-i]");if(l)show(D.a[+l.getAttribute("data-i")])}});
+ul.addEventListener("click",function(e){var l=e.target.closest("li[data-i]");if(l)show(D.a[+l.getAttribute("data-i")])});
+s.querySelector("h3").addEventListener("click",function(){s.classList.toggle("open")})})();</script></div><h1>How to send money from Singapore to India</h1>
 <div class="card"><div class="mut">Reference rate</div><div class="big">1 SGD = &#8377;72.009</div><div class="mut">Updated 31 Dec 2026</div></div>
 <p>Sending Singapore Dollar (SGD) to India? The cheapest option depends on the exchange rate the provider uses, the fee, and how fast the money must arrive. A transfer that looks free can still cost you through a weak exchange rate.</p>
 
