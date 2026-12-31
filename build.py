@@ -562,7 +562,7 @@ def collect_globals():
 CSS = """
 :root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
 @media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
-html{scroll-behavior:smooth}.jrnav a{display:inline-block;margin:0 6px 6px 0;padding:4px 12px;border:1px solid var(--line);border-radius:16px;text-decoration:none;font-size:.88rem;background:var(--card)}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.lside{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}.gn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.gn h3{margin:.4em 0;font-size:1rem}.gn .gb{font-size:1.6rem;font-weight:700;margin:.1em 0}.gn .gp{display:none}.gn h4{margin:.7em 0 .2em}.gn p{margin:.25em 0}.gn .gm{width:100%}.gn .gm td{padding:3px 6px;vertical-align:top}.gn .gm td:first-child{white-space:nowrap}@media(max-width:1459px){.gn{max-height:46px;overflow:hidden}.gn.open{max-height:none}.gn h3{cursor:pointer}.gn .gp{display:inline;font-weight:400;margin-left:6px}.gn .gb{display:none}.gn.open .gb{display:block}.gn.open .gp{display:none}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+html{scroll-behavior:smooth}.jrdl{margin:0 0 10px}.jrdl summary{cursor:pointer;font-weight:600}.jrdl a{display:inline-block;margin:0 8px 4px 0}.jrnav a{display:inline-block;margin:0 6px 6px 0;padding:4px 12px;border:1px solid var(--line);border-radius:16px;text-decoration:none;font-size:.88rem;background:var(--card)}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.lside{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}.gn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.gn h3{margin:.4em 0;font-size:1rem}.gn .gb{font-size:1.6rem;font-weight:700;margin:.1em 0}.gn .gp{display:none}.gn h4{margin:.7em 0 .2em}.gn p{margin:.25em 0}.gn .gm{width:100%}.gn .gm td{padding:3px 6px;vertical-align:top}.gn .gm td:first-child{white-space:nowrap}@media(max-width:1459px){.gn{max-height:46px;overflow:hidden}.gn.open{max-height:none}.gn h3{cursor:pointer}.gn .gp{display:inline;font-weight:400;margin-left:6px}.gn .gb{display:none}.gn.open .gb{display:block}.gn.open .gp{display:none}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
@@ -2778,9 +2778,13 @@ def jr_fragment(now):
     sel = ('<select id="jrsel"><option value="">Choose a day</option>' + "".join(
         f'<option value="{d}">{esc(datetime.strptime(d, "%Y-%m-%d").strftime("%a %d %b %Y"))}: {len(JR[d])} trades</option>' for d in prev) + '</select>')
     hist = (f'<h2 id="prevdays">Previous days</h2><p class="mut">Pick a day to see every trade triggered that day: the stock, the entry price and time, the exit price and time, and the result.</p>{sel}<div id="jrday"></div>')
+    dl = ('<details class="jrdl"><summary>Download any day, or the full journal</summary><p>'
+          f'<a href="{url("journal/journal.csv")}" download>Full journal (every day since the start)</a> &middot; '
+          f'<a href="{url("journal/summary.csv")}" download>Daily summary by market and time frame</a></p><p>'
+          + " ".join(f'<a href="{url("journal/days/" + d + ".csv")}" download>{d}</a>' for d in sorted(JR, reverse=True)) + '</p></details>')
     nav = (f'<p class="jrnav"><a href="{url("journal/journal.csv")}" download><b>Download journal.csv</b></a> (every trade, opens in Excel) &nbsp; Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
            '<a href="#daybyday">Day by day</a> <a href="#acc">Accuracy by market</a></p>')
-    top = (f'{nav}{hist}<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
+    top = (f'{nav}{dl}{hist}<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
            f'and why the signal was issued.</p>{jr_trades(running[:200], FL, True)}'
            f'<h2 id="fintoday">Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}')
     daily = daily.replace('<h3>Day by day</h3>', '<h3 id="daybyday">Day by day</h3>', 1)
@@ -2801,16 +2805,71 @@ def jr_write(now):
         head = (f'<p><b>{len(es)} signals.</b> ' + ("None finished." if not st["n"] else
                 f'{st["n"]} finished: {round(st["win"] * 100)}% moved the right way, average {st["avg"]:+.2f}R, total {st["tot"]:+.1f}R.') + '</p>')
         op = [e for e in es if e["st"] == "open"]
+        head += f'<p><a href="{url("journal/days/" + d + ".csv")}" download>Download this day as CSV</a></p>'
         write(f"journal/d/{d}.html", head + jr_done(es, FL) + (f"<h3>Still running</h3>{jr_trades(op, FL, True)}" if op else ""))
     import csv, io
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(["id", "opened_ist", "time_frame", "market", "asset", "source", "pattern", "direction", "entry", "stop", "target", "status", "closed_ist", "exit", "result_R", "best_R", "worst_R", "why"])
-    for e in jr_all():
-        f_ = lambda t: "" if not t else (datetime.fromtimestamp(t, timezone.utc) + IST).strftime("%Y-%m-%d %H:%M")
-        w.writerow([e["id"], f_(e["t0"]), e["f"], e["g"], e["name"], e["src"], e["pat"], "buy" if e["d"] > 0 else "sell", e["px"], round(e["stop"], 6),
-                    round(e["tgt"], 6), e["st"], f_(e["t1"]), e["px1"] or "", "" if e["R"] is None else e["R"], e["mfe"], e["mae"], e.get("why", "")])
-    write("journal/journal.csv", buf.getvalue())
+    hdr = ["id", "day_ist", "opened_ist", "weekday", "time_frame", "market", "asset", "source", "pattern", "direction", "entry", "stop", "target", "status",
+           "closed_ist", "exit", "result_R", "pct_move", "minutes_held", "best_R", "worst_R", "why"]
+    f_ = lambda t: "" if not t else (datetime.fromtimestamp(t, timezone.utc) + IST).strftime("%Y-%m-%d %H:%M")
+
+    def row(e):
+        o = datetime.fromtimestamp(e["t0"], timezone.utc) + IST
+        pm = "" if not e.get("px1") else round(e["d"] * (e["px1"] - e["px"]) / e["px"] * 100, 3)
+        mh = "" if not e.get("t1") else round((e["t1"] - e["t0"]) / 60)
+        return [e["id"], o.strftime("%Y-%m-%d"), f_(e["t0"]), o.strftime("%a"), e["f"], e["g"], e["name"], e["src"], e["pat"], "buy" if e["d"] > 0 else "sell",
+                e["px"], round(e["stop"], 6), round(e["tgt"], 6), e["st"], f_(e["t1"]), e["px1"] or "", "" if e["R"] is None else e["R"], pm, mh,
+                e["mfe"], e["mae"], e.get("why", "")]
+
+    def csv_text(es):
+        b = io.StringIO()
+        w = csv.writer(b)
+        w.writerow(hdr)
+        for e in es:
+            w.writerow(row(e))
+        return b.getvalue()
+
+    master = csv_text(jr_all())                     # every trade since the journal began
+    write("journal/journal.csv", master)
+    for d in sorted(JR):                            # one file per day, kept for every day
+        write(f"journal/days/{d}.csv", csv_text(sorted(JR[d], key=lambda e: e["t0"])))
+    # one line per day, market and time frame: the numbers to study later
+    b = io.StringIO()
+    w = csv.writer(b)
+    w.writerow(["day_ist", "market", "time_frame", "signals", "finished", "target_hit", "stopped", "win_rate_pct", "avg_R", "total_R", "profit_factor"])
+    for d in sorted(JR):
+        for m in ("All", "India", "US", "Crypto", "Global"):
+            for f in ("All",) + tuple(LRN_WIN):
+                sub = [e for e in JR[d] if (m == "All" or e["g"] == m) and (f == "All" or e["f"] == f)]
+                if not sub:
+                    continue
+                st = jr_stat(sub)
+                w.writerow([d, m, f, len(sub), st["n"], st.get("tgt", 0), st.get("stp", 0), round(st["win"] * 100, 1) if st["n"] else "",
+                            round(st["avg"], 3) if st["n"] else "", round(st["tot"], 2) if st["n"] else "", round(st["pf"], 2) if st.get("pf") else ""])
+    summ = b.getvalue()
+    write("journal/summary.csv", summ)
+    # permanent copies inside the repository (data/journal) for later studies and other tools
+    try:
+        os.makedirs(JR_DIR, exist_ok=True)
+        for name, txt in (("master.csv", master), ("summary.csv", summ)):
+            with open(os.path.join(JR_DIR, name), "w", encoding="utf-8", newline="") as fh:
+                fh.write(txt)
+        with open(os.path.join(JR_DIR, "README.txt"), "w", encoding="utf-8") as fh:
+            fh.write(JR_README)
+    except OSError as e:
+        print("[journal] could not save permanent copies:", e, file=sys.stderr)
+
+
+JR_README = """SIGNAL JOURNAL: DATA GUIDE
+YYYY-MM-DD.json  one file per day (IST), the permanent record. Never edited by hand.
+master.csv       every trade since the journal began, rebuilt on each refresh from the daily files.
+summary.csv      one line per day, market and time frame: signals, finished, target hit, stopped, win rate, average R, total R, profit factor.
+The website also offers each day as a CSV (journal/days/DATE.csv).
+Columns: id, day_ist, opened_ist, weekday, time_frame, market, asset, source, pattern, direction (buy/sell), entry, stop, target,
+status (open, stop, target, time, void), closed_ist, exit, result_R, pct_move (in the trade direction), minutes_held, best_R, worst_R,
+why (the logic that issued the signal). R = reward for risk: -1 is the stop, +1.5 the target. All times are Indian Standard Time.
+Rules: stop = 1 normal swing, target = 1.5 swings, a trade closes at stop, target or after 3 bars; unscored after 10 horizons = void.
+A statistical record, not advice.
+"""
 
 
 def journal_page(today):
