@@ -1,0 +1,10 @@
+SIGNAL JOURNAL: DATA GUIDE
+YYYY-MM-DD.json  one file per day (IST), the permanent record. Never edited by hand.
+master.csv       every trade since the journal began, rebuilt on each refresh from the daily files.
+summary.csv      one line per day, market and time frame: signals, finished, target hit, stopped, win rate, average R, total R, profit factor.
+The website also offers each day as a CSV (journal/days/DATE.csv).
+Columns: id, day_ist, opened_ist, weekday, time_frame, market, asset, source, pattern, direction (buy/sell), entry, stop, target,
+status (open, stop, target, time, void), closed_ist, exit, result_R, pct_move (in the trade direction), minutes_held, best_R, worst_R,
+why (the logic that issued the signal). R = reward for risk: -1 is the stop, +1.5 the target. All times are Indian Standard Time.
+Rules: stop = 1 normal swing, target = 1.5 swings, a trade closes at stop, target or after 3 bars; unscored after 10 horizons = void.
+A statistical record, not advice.
