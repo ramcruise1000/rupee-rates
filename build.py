@@ -2778,9 +2778,9 @@ def jr_fragment(now):
     sel = ('<select id="jrsel"><option value="">Choose a day</option>' + "".join(
         f'<option value="{d}">{esc(datetime.strptime(d, "%Y-%m-%d").strftime("%a %d %b %Y"))}: {len(JR[d])} trades</option>' for d in prev) + '</select>')
     hist = (f'<h2 id="prevdays">Previous days</h2><p class="mut">Pick a day to see every trade triggered that day: the stock, the entry price and time, the exit price and time, and the result.</p>{sel}<div id="jrday"></div>')
-    nav = ('<p class="jrnav">Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
+    nav = (f'<p class="jrnav"><a href="{url("journal/journal.csv")}" download><b>Download journal.csv</b></a> (every trade, opens in Excel) &nbsp; Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
            '<a href="#daybyday">Day by day</a> <a href="#acc">Accuracy by market</a></p>')
-    top = (f'{hist}{nav}<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
+    top = (f'{nav}{hist}<h2 id="running">Running now <span class="cn"></span></h2><p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
            f'and why the signal was issued.</p>{jr_trades(running[:200], FL, True)}'
            f'<h2 id="fintoday">Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}')
     daily = daily.replace('<h3>Day by day</h3>', '<h3 id="daybyday">Day by day</h3>', 1)
