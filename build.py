@@ -2835,7 +2835,7 @@ def jr_fragment(now):
           f'<a href="{url("journal/journal.csv")}" download>Full journal (every day since the start)</a> &middot; '
           f'<a href="{url("journal/summary.csv")}" download>Daily summary by market and time frame</a></p><p>'
           + " ".join(f'<a href="{url("journal/days/" + d + ".csv")}" download>{d}</a>' for d in sorted(JR, reverse=True)) + '</p></details>')
-    nav = (f'<p class="jrnav"><a href="{url("journal/journal.csv")}" download><b>Download journal.csv</b></a> (every trade, opens in Excel) &nbsp; Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
+    nav = (f'<p class="jrnav"><a href="{url("journal/journal.csv")}" download><b>Download journal.csv</b></a> (every trade, opens in Excel) &nbsp; <a href="{url("journal/momentum/")}"><b>Momentum journal</b></a> (4% movers) &nbsp; Jump to: <a href="#prevdays">Previous days</a> <a href="#running">Running now</a> <a href="#fintoday">Finished today</a> '
            '<a href="#daybyday">Day by day</a> <a href="#acc">Accuracy by market</a></p>')
     cnt = {f: sum(1 for e in JR.get(tkey, []) if e["f"] == f) for f in LRN_WIN}
     tfl = '<p class="mut">Signals issued today by time frame: ' + ", ".join(f"{f} {n}" for f, n in cnt.items()) + ".</p>"
@@ -2926,6 +2926,188 @@ Rules: stop = 1 normal swing, target = 1.5 swings, a trade closes at stop, targe
 Intraday signals (15m, 1h, 4h) for Indian and US stocks are issued only until 2 hours before the close (1:30 pm IST; 2:00 pm New York) and closed at the square-off time (3:10 pm IST; 4:00 pm New York), status eod.
 A statistical record, not advice.
 """
+
+
+# ---------------------------------------------------------------- momentum journal: stocks that moved 4% from the day's low or high
+MO_DIR = os.path.join(DATA, "momentum")
+MO_CLOSE = {"India": (15, 30), "US": (16, 0)}     # full market close, local time: the day's final price is taken from here
+MO = {}                                            # day -> list of entries
+MO_DIRTY = set()
+MO_KIND = {"rise": "Rebound from the low", "fall": "Plunge from the high"}
+
+
+def mo_load():
+    MO.clear()
+    try:
+        for n in sorted(os.listdir(MO_DIR)):
+            if n.endswith(".json"):
+                MO[n[:-5]] = json.load(open(os.path.join(MO_DIR, n), encoding="utf-8"))
+    except OSError:
+        pass
+
+
+def mo_save():
+    if not MO_DIRTY:
+        return
+    os.makedirs(MO_DIR, exist_ok=True)
+    for d in MO_DIRTY:
+        with open(os.path.join(MO_DIR, d + ".json"), "w", encoding="utf-8") as fh:
+            json.dump(MO.get(d, []), fh, separators=(",", ":"))
+    MO_DIRTY.clear()
+
+
+def mo_all():
+    return sorted((e for lst in MO.values() for e in lst), key=lambda e: (e["day"], e["t0"]))
+
+
+def mo_update(now):
+    """Record every Indian or US stock the first time it is LOW_MOVE percent above its day low (rebound) or below its day high (plunge),
+    then follow it until the close: where it went after the trigger and where it finished."""
+    ts_now = int(now.timestamp())
+    rows = [r for r in ROWS["15m"].values() if r["g"] in ("India", "US") and r.get("dlo") and r.get("price")]
+    byk = {r["key"]: r for r in rows}
+    seen = {(e["day"], e["key"], e["kind"]) for lst in MO.values() for e in lst}
+    for r in rows:
+        lo, hi, st = r["dlo"][0], r["dlo"][1], r["dlo"][2]
+        sday = jr_loc(r["g"], st).date()
+        if not FIX and sday != jr_loc(r["g"], ts_now).date():
+            continue                                  # the last session is not today's: nothing new to record
+        day = sday.isoformat()
+        px = r["price"]
+        for kind, mv in (("rise", (px / lo - 1) * 100 if lo > 0 else 0), ("fall", (hi - px) / hi * 100 if hi > 0 else 0)):
+            if mv >= LOW_MOVE and (day, r["key"], kind) not in seen:
+                n = sum(len(v) for v in MO.values()) + 1
+                MO.setdefault(day, []).append({"id": f"M{day}-{n}", "day": day, "g": r["g"], "key": r["key"], "name": r["name"], "cur": r["cur"], "kind": kind,
+                                               "t0": r.get("t") or ts_now, "px0": px, "ref": lo if kind == "rise" else hi, "mv0": round(mv, 2),
+                                               "px": px, "chg": 0.0, "best": 0.0, "worst": 0.0, "rng": round((hi / lo - 1) * 100, 2) if lo > 0 else 0,
+                                               "cpx": None, "cchg": None, "fin": False})
+                seen.add((day, r["key"], kind)); MO_DIRTY.add(day)
+    for day, lst in MO.items():
+        for e in lst:
+            if e["fin"]:
+                continue
+            r = byk.get(e["key"])
+            cl = MO_CLOSE[e["g"]]
+            l = jr_loc(e["g"], ts_now)
+            over = l.date().isoformat() > day or (l.date().isoformat() == day and (l.hour, l.minute) >= cl)
+            if r and r["dlo"] and jr_loc(e["g"], r["dlo"][2]).date().isoformat() == day:
+                px = r["price"]
+                e["px"] = px
+                e["chg"] = round((px / e["px0"] - 1) * 100, 2)
+                e["best"], e["worst"] = max(e["best"], e["chg"]), min(e["worst"], e["chg"])
+                lo, hi = r["dlo"][0], r["dlo"][1]
+                e["rng"] = round((hi / lo - 1) * 100, 2) if lo > 0 else e["rng"]
+            if over or FIX and False:
+                e.update(fin=True, cpx=e["px"], cchg=e["chg"])
+            MO_DIRTY.add(day)
+    mo_save()
+
+
+def mo_rows_html(es):
+    if not es:
+        return '<p class="mut">None yet today.</p>'
+    out = ""
+    for e in sorted(es, key=lambda e: -e["t0"]):
+        t = (datetime.fromtimestamp(e["t0"], timezone.utc) + IST).strftime("%d %b %H:%M")
+        cls = "up" if e["chg"] > 0 else "down" if e["chg"] < 0 else ""
+        c = e["cur"]
+        out += (f'<tr data-g="{esc(e["g"])}"><td><b>{esc(e["name"])}</b><div class="mut">{esc(e["g"])}</div></td><td>{t} IST</td>'
+                f'<td>{c}{e["px0"]:,.2f}<div class="mut">{"low" if e["kind"] == "rise" else "high"} {c}{e["ref"]:,.2f}, {e["mv0"]:+.1f}%</div></td>'
+                f'<td>{c}{e["px"]:,.2f}<div class="{cls}">{e["chg"]:+.2f}% since</div></td><td>{e["best"]:+.2f}% / {e["worst"]:+.2f}%</td>'
+                f'<td>{"Final " + format(e["cchg"], "+.2f") + "%" if e["fin"] else "Live"}</td></tr>')
+    return ('<div class="lst"><table><thead><tr><th>Stock</th><th>Triggered</th><th>Price at trigger</th><th>Now</th><th>Best / worst after</th><th>State</th></tr></thead>'
+            f'<tbody>{out}</tbody></table></div>')
+
+
+def mo_fragment(now):
+    days = {jr_loc("India", int(now.timestamp())).date().isoformat(), jr_loc("US", int(now.timestamp())).date().isoformat()}
+    cur = [e for d in days for e in MO.get(d, [])]
+    h = ""
+    for k, ttl in (("rise", f"Stocks that moved {LOW_MOVE:g}% or more up from their intraday low"), ("fall", f"Stocks that plunged {LOW_MOVE:g}% or more from their intraday high")):
+        es = [e for e in cur if e["kind"] == k]
+        h += f'<h2>{esc(ttl)}, today ({len(es)})</h2>' + mo_rows_html(es)
+    # one line per finished day, for the study
+    rows = ""
+    for d in sorted(MO, reverse=True)[:60]:
+        for k in ("rise", "fall"):
+            es = [e for e in MO[d] if e["kind"] == k]
+            if not es:
+                continue
+            f_ = [e for e in es if e["fin"]]
+            avg = sum(e["cchg"] for e in f_) / len(f_) if f_ else None
+            up = sum(1 for e in f_ if e["cchg"] > 0)
+            rows += (f'<tr><td>{d}</td><td>{esc(MO_KIND[k])}</td><td>{len(es)}</td><td>{len(f_)}</td><td>{"" if avg is None else format(avg, "+.2f") + "%"}</td>'
+                     f'<td>{"" if not f_ else str(round(up * 100 / len(f_))) + "%"}</td><td><a href="{url("journal/momentum/days/" + d + ".csv")}" download>CSV</a></td></tr>')
+    h += ('<h2>Day by day</h2><p class="mut">After the trigger, did the stock keep going or give it back by the close? "Final" is the change from the trigger price to the last price of the session.</p>'
+          '<div class="lst"><table><thead><tr><th>Day</th><th>Type</th><th>Stocks</th><th>Finished</th><th>Average final change</th><th>Closed higher than trigger</th><th>File</th></tr></thead>'
+          f'<tbody>{rows or "<tr><td colspan=7 class=mut>Nothing recorded yet.</td></tr>"}</tbody></table></div>')
+    return h + f'<p class="mut">Last updated {esc(mv_stamp(now))}.</p>'
+
+
+MO_HDR = ["id", "day_local", "market", "asset", "type", "triggered_ist", "trigger_price", "reference_low_or_high", "move_at_trigger_pct", "latest_price",
+          "change_since_trigger_pct", "best_after_pct", "worst_after_pct", "day_range_pct", "final_price", "final_change_from_trigger_pct", "finished"]
+
+MO_README = """MOMENTUM JOURNAL: DATA GUIDE
+Records every Indian or US stock the first time, in a session, it is 4% or more above its intraday low (type rise) or 4% or more below its intraday high (type fall).
+YYYY-MM-DD.json  one file per session day (local market date), the permanent record.
+master.csv       every entry since the start.   summary.csv  one line per day, market and type.
+Columns: id, day_local, market, asset, type (rise or fall), triggered_ist, trigger_price, reference_low_or_high (the low for rise, the high for fall at the trigger),
+move_at_trigger_pct, latest_price, change_since_trigger_pct, best_after_pct and worst_after_pct (best and worst change from the trigger price seen after it),
+day_range_pct (session high over low), final_price and final_change_from_trigger_pct (at the close), finished (yes once the session has closed).
+The trigger is noticed by a refresh that runs about every 15 minutes, so the trigger price is the price at that refresh. All times are IST. A study record, not advice.
+"""
+
+
+def mo_write(now):
+    import csv, io
+    write("journal/momentum/fragment.html", mo_fragment(now))
+
+    def csv_text(es):
+        b = io.StringIO()
+        w = csv.writer(b)
+        w.writerow(MO_HDR)
+        for e in es:
+            w.writerow([e["id"], e["day"], e["g"], e["name"], e["kind"], (datetime.fromtimestamp(e["t0"], timezone.utc) + IST).strftime("%Y-%m-%d %H:%M"), e["px0"],
+                        e["ref"], e["mv0"], e["px"], e["chg"], e["best"], e["worst"], e["rng"], e["cpx"] if e["fin"] else "", e["cchg"] if e["fin"] else "", "yes" if e["fin"] else "no"])
+        return b.getvalue()
+
+    master = csv_text(mo_all())
+    write("journal/momentum/momentum.csv", master)
+    for d in sorted(MO):
+        write(f"journal/momentum/days/{d}.csv", csv_text(sorted(MO[d], key=lambda e: e["t0"])))
+    b = io.StringIO()
+    w = csv.writer(b)
+    w.writerow(["day_local", "market", "type", "stocks", "finished", "avg_move_at_trigger_pct", "avg_best_after_pct", "avg_worst_after_pct", "avg_final_change_pct", "closed_higher_pct"])
+    for d in sorted(MO):
+        for m in ("All", "India", "US"):
+            for k in ("rise", "fall"):
+                es = [e for e in MO[d] if e["kind"] == k and (m == "All" or e["g"] == m)]
+                if not es:
+                    continue
+                f_ = [e for e in es if e["fin"]]
+                av = lambda xs, key: round(sum(x[key] for x in xs) / len(xs), 2) if xs else ""
+                w.writerow([d, m, k, len(es), len(f_), av(es, "mv0"), av(es, "best"), av(es, "worst"), av(f_, "cchg"), round(sum(1 for e in f_ if e["cchg"] > 0) * 100 / len(f_)) if f_ else ""])
+    summ = b.getvalue()
+    write("journal/momentum/summary.csv", summ)
+    try:
+        os.makedirs(MO_DIR, exist_ok=True)
+        for name, txt in (("master.csv", master), ("summary.csv", summ), ("README.txt", MO_README)):
+            with open(os.path.join(MO_DIR, name), "w", encoding="utf-8", newline="") as fh:
+                fh.write(txt)
+    except OSError as e:
+        print("[momentum] could not save permanent copies:", e, file=sys.stderr)
+
+
+def momentum_page(today):
+    mo_load()
+    body = (f'<h1>Momentum journal</h1><p class="mut">Every Indian or US stock that moved {LOW_MOVE:g}% or more from its intraday low (a rebound) or from its intraday high (a plunge) is recorded here the first time it happens, '
+            f'then followed to the close. Nothing is edited afterwards. It is a record for study: it shows which fast movers kept going and which gave the move back. Not advice. All times are IST.</p>'
+            f'<p><a href="{url("journal/momentum/momentum.csv")}" download><b>Download momentum.csv</b></a> (every stock since the start) &middot; '
+            f'<a href="{url("journal/momentum/summary.csv")}" download>Daily summary</a> &middot; <a href="{url("journal/")}">Signal journal</a></p>'
+            f'<div id="mo">{mo_fragment(datetime.now(timezone.utc))}</div>'
+            f'<script>(function(){{var b="{esc(url(""))}",J=document.getElementById("mo");setInterval(function(){{if(document.hidden)return;fetch(b+"journal/momentum/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():""}}).then(function(h){{if(h)J.innerHTML=h}}).catch(function(){{}})}},120000)}})();</script>')
+    return page(f"Momentum journal - {SITE}", "Stocks that moved 4% from their intraday low or high, recorded and followed to the close.", "journal/momentum/", body, today)
+
 
 
 def journal_page(today):
@@ -3216,6 +3398,10 @@ def collect_movers(markets):
     lrn_commit(now)
     lrn_ledger_update([f for f, _, _ in MV_FRAMES], now)
     jr_load(); jr_update([f for f, _, _ in MV_FRAMES], now); jr_write(now)
+    try:
+        mo_load(); mo_update(now); mo_write(now)
+    except Exception as e:
+        print('[momentum] failed:', e, file=sys.stderr)
     print(f"movers: {len(live_keys)} assets, {miss} could not be fetched | " +
           " ".join(f"{f}:{len(mv_lists(f)[0])}/{len(mv_lists(f)[1])}" for f, _, _ in MV_FRAMES))
 
@@ -3242,6 +3428,10 @@ def run_live_movers(now):
     lrn_commit(now)
     lrn_ledger_update(MV_INTRA, now)
     jr_load(); jr_update(MV_INTRA, now); jr_write(now)
+    try:
+        mo_load(); mo_update(now); mo_write(now)
+    except Exception as e:
+        print('[momentum] failed:', e, file=sys.stderr)
     write_movers_fragments(MV_INTRA + ("1d",))
     write_coinmood()
     print(f"movers: refreshed {got} open-market assets")
@@ -3527,6 +3717,12 @@ def mv_panel(f):
 LOW_MOVE = 4.0   # percent above the day's low for the "moved from lows" list
 
 
+def in_hours_now(now):
+    """Indian market hours for the 4% panels: 9:15 am to 3:30 pm IST on weekdays."""
+    t = now + IST
+    return os.environ.get("REMIT_FORCE_OPEN") == "1" or (t.weekday() < 5 and (9, 15) <= (t.hour, t.minute) < (15, 30))
+
+
 def trend_html():
     """Watch panel: biggest movers and the watchlist of winning patterns, for 15 min and 1 hour. The page script filters by time frame and market."""
     if not ROWS.get("15m"):
@@ -3548,8 +3744,23 @@ def trend_html():
     ll = "".join(f'<li data-g="{esc(mv_g(r))}">' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
                  f' <span class="mut">{esc(r["g"])}</span><span class="tp up">+{up:.1f}%</span><div class="mut">Low {r["cur"]}{lo:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
                  for up, r, lo in lows[:60])
-    out = (f'<div class="tl"><h3>Top intraday stocks that have moved {LOW_MOVE:g}% from their lows today</h3><ul data-n="8">{ll}'
+    highs = []
+    for r in ROWS["15m"].values():
+        d_ = r.get("dlo")
+        if d_ and r.get("price") and r["g"] in ("India", "US") and d_[1] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
+            dn = (d_[1] - r["price"]) / d_[1] * 100
+            if dn >= LOW_MOVE:
+                highs.append((dn, r, d_[1]))
+    highs.sort(key=lambda x: -x[0])
+    hl = "".join(f'<li data-g="{esc(mv_g(r))}">' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
+                 f' <span class="mut">{esc(r["g"])}</span><span class="tp down">-{dn:.1f}%</span><div class="mut">High {r["cur"]}{hi:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
+                 for dn, r, hi in highs[:60])
+    tl = (f'<div class="tl"><h3>Top intraday stocks that have moved {LOW_MOVE:g}% from their lows today</h3><ul data-n="8">{ll}'
            f'<li class="mut none">No stock is {LOW_MOVE:g}% above its low right now.</li></ul></div>'
+           f'<div class="tl"><h3>Top intraday stocks that have plunged {LOW_MOVE:g}% from their highs today</h3><ul data-n="8">{hl}'
+           f'<li class="mut none">No stock is {LOW_MOVE:g}% below its high right now.</li></ul>'
+           f'<p class="mut"><a href="{url("journal/momentum/")}">Momentum journal</a>: every stock that crossed {LOW_MOVE:g}% is recorded.</p></div>')
+    out = (tl if in_hours_now(datetime.now(timezone.utc)) else '') + (
            '<h3>Trending now</h3><div class="tt"><button data-f="15m" class="on">15 min</button><button data-f="1h">1 hour</button></div>'
            '<div class="tc"><button data-g="all" class="on">All</button><button data-g="India">India</button><button data-g="FO">India F&amp;O</button>'
            '<button data-g="US">US</button><button data-g="Crypto">Crypto</button><button data-g="Global">Global</button></div>')
@@ -3574,7 +3785,8 @@ def trend_js():
     return """<script>(function(){var t=document.getElementById("trend"),b="%s",cur="15m",grp="all";
 function ap(){t.querySelectorAll(".tt button").forEach(function(x){x.className=x.getAttribute("data-f")===cur?"on":""});
 t.querySelectorAll(".tc button").forEach(function(x){x.className=x.getAttribute("data-g")===grp?"on":""});
-t.querySelectorAll(".tf,.tl").forEach(function(d){d.hidden=d.hasAttribute("data-f")&&d.getAttribute("data-f")!==cur;d.querySelectorAll("ul").forEach(function(u){var n=+u.getAttribute("data-n"),k=0;
+var ih=(function(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes();return w>0&&w<6&&m>=555&&m<930})();
+t.querySelectorAll(".tf,.tl").forEach(function(d){d.hidden=d.classList.contains("tl")?!ih:(d.hasAttribute("data-f")&&d.getAttribute("data-f")!==cur);d.querySelectorAll("ul").forEach(function(u){var n=+u.getAttribute("data-n"),k=0;
 u.querySelectorAll("li[data-g]").forEach(function(l){var m=grp==="all"||(" "+l.getAttribute("data-g")+" ").indexOf(" "+grp+" ")>=0;if(m)k++;l.hidden=!(m&&k<=n)});
 var z=u.querySelector(".none");if(z)z.hidden=k>0})})}
 t.addEventListener("click",function(e){var x=e.target.closest("button");if(x){if(x.hasAttribute("data-f"))cur=x.getAttribute("data-f");else grp=x.getAttribute("data-g");ap();return}
@@ -4137,7 +4349,7 @@ The India Market Mood is this site's own estimate and is not the Tickertape Mark
 You can opt out of personalised advertising in Google's Ads Settings.</p>
 <p>Outbound links to partner services may be affiliate links and are marked as such; those sites have their own privacy policies.</p>
 <p>Contact: {esc(CONFIG.get('contact_email', ''))}</p>"""
-    return {"journal/index.html": journal_page(today), "about/": page(f"About {SITE}", f"About {SITE} and its data sources.", "about/", about, today),
+    return {"journal/index.html": journal_page(today), "journal/momentum/": momentum_page(today), "about/": page(f"About {SITE}", f"About {SITE} and its data sources.", "about/", about, today),
             "privacy/": page(f"Privacy policy - {SITE}", f"Privacy policy for {SITE}.", "privacy/", privacy, today)}
 
 
@@ -5099,6 +5311,7 @@ def main():
         write_movers_fragments()
         write_coinmood()
         jr_load(); jr_write(datetime.now(timezone.utc))
+        mo_load(); mo_write(datetime.now(timezone.utc))
     if fx and MODS.get("currency", True):
         for c in CURS:
             if c["code"] in fx:
