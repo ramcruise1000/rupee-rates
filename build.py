@@ -3679,10 +3679,14 @@ def gn_nifty_spot():
         return None
 
 
+GN_TRIES = []
+
+
 def gn_fetch():
     """(price, source name, raw fields). Every source is asked; a price that is far from the Nifty spot is rejected,
     and the one with the newest feed time wins (NSE on a tie)."""
     errs, ok = [], []
+    GN_TRIES.clear()
     now = int(time.time())
     spot = gn_nifty_spot()
     for name, fn in GN_SRC:
@@ -3690,13 +3694,16 @@ def gn_fetch():
             px, raw = fn()
         except Exception as e:
             errs.append(f"{name}: {str(e)[:40]}")
+            GN_TRIES.append(f"{name}: {str(e)[:40]}")
             continue
         if spot and abs(px / spot - 1) > 0.03:
             errs.append(f"{name}: {px:,.0f} is far from Nifty {spot:,.0f}, rejected")
+            GN_TRIES.append(f"{name}: {px:,.0f} rejected (far from Nifty)")
             continue
         ft = gn_feed_time(raw) if name == "NSE" else None
         raw = dict(raw)
         raw["_ft"] = ft or now
+        GN_TRIES.append(f"{name}: ok {px:,.2f}" + (f" (as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime('%H:%M')})" if ft else ""))
         ok.append((raw["_ft"], -len(ok), px, name, raw))
         if FIX:
             break
@@ -3775,6 +3782,7 @@ def run_gift(now):
     """One sample of the GIFT Nifty price. Saves it, notes the price at the Indian close, and writes the panel."""
     d = gn_load()
     ts = int(now.timestamp())
+    d["chk"] = ts
     try:
         px, src, raw = gn_fetch()
         if not d["hist"] or ts - d["hist"][-1][0] >= 240:
@@ -3784,6 +3792,7 @@ def run_gift(now):
     except Exception as e:
         d["err"] = str(e)[:90]
         print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
+    d["tries"] = list(GN_TRIES)
     # the price at the Indian close: the last sample from 15:10 to 15:40 IST, or the first one up to 3 hours after
     t = now + IST
     day = t.date().isoformat()
@@ -3804,6 +3813,12 @@ def run_gift(now):
     with open(GN_PATH, "w", encoding="utf-8") as fh:
         json.dump(d, fh, separators=(",", ":"))
     write("movers/gift.html", gift_inner(d, now))
+
+
+def run_gift_panel():
+    """Panel only, no self-heal of the main prices (used by the separate GIFT Nifty workflow)."""
+    os.makedirs(os.path.join(OUT, "movers"), exist_ok=True)
+    run_gift(datetime.now(timezone.utc))
 
 
 def run_gift_only():
@@ -3828,7 +3843,8 @@ def gift_inner(d, now):
     last = d.get("last")
     if not last:
         return ('<h3>GIFT Nifty futures</h3><p class="mut">Price not available yet.' + (f' ({esc(d["err"])})' if d.get("err") else "") +
-                ' It appears after the next live refresh if NSE allows the request. Run Test data sources to check.</p>')
+                ' It appears after the next live refresh if NSE allows the request. Run Test data sources to check.</p>' +
+                (('<p class="mut" style="font-size:.8rem">Last check ' + (datetime.fromtimestamp(d["chk"], timezone.utc) + IST).strftime("%H:%M") + " IST. " + esc(" | ".join(d.get("tries") or [])) + "</p>") if d.get("chk") else ""))
     t = now + IST
     today = t.date().isoformat()
     cl = d.get("closes", {})
@@ -3880,6 +3896,9 @@ def gift_inner(d, now):
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
     if d.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
+    if d.get("chk"):
+        h += ('<p class="mut" style="font-size:.8rem">Last check ' + (datetime.fromtimestamp(d["chk"], timezone.utc) + IST).strftime("%H:%M") + " IST. "
+              + esc(" | ".join(d.get("tries") or [])) + "</p>")
     ft = (d.get("raw") or {}).get("_ft")
     if ft:
         fa = int(now.timestamp()) - int(ft)
@@ -5061,4 +5080,4 @@ def main():
 
 
 if __name__ == "__main__":
-    run_backtest() if "--backtest" in sys.argv else run_probe() if "--probe" in sys.argv else (run_gift_only() if "--gift" in sys.argv else run_live() if "--live" in sys.argv else main())
+    run_backtest() if "--backtest" in sys.argv else run_probe() if "--probe" in sys.argv else (run_gift_panel() if "--gift-only" in sys.argv else run_gift_only() if "--gift" in sys.argv else run_live() if "--live" in sys.argv else main())
