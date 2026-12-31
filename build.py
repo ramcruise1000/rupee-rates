@@ -19,6 +19,7 @@ import os
 import shutil
 import sys
 import time
+import time
 import urllib.request
 from datetime import datetime, timezone, timedelta, date
 from urllib.parse import urlparse, quote
@@ -3528,15 +3529,42 @@ def gn_tv():
 GN_SRC = (("NSE", gn_nse), ("TradingView", gn_tv))
 
 
+def gn_feed_time(raw):
+    """Epoch seconds of the feed's own timestamp (NSE 'timestmp', e.g. 31-Dec-2026 06:59, IST), or None."""
+    v = (raw or {}).get("timestmp") or (raw or {}).get("timestamp")
+    if not v:
+        return None
+    for f in ("%d-%b-%Y %H:%M", "%d-%b-%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            return int((datetime.strptime(str(v)[:19], f).replace(tzinfo=timezone.utc) - IST).timestamp())
+        except ValueError:
+            pass
+    return None
+
+
+GN_STALE = 600   # seconds: an NSE price older than this is treated as stale and TradingView is tried
+
+
 def gn_fetch():
-    """(price, source name, raw fields) from the first source that answers."""
-    errs = []
+    """(price, source name, raw fields). NSE first; if its own timestamp is old, the fresher TradingView price is used."""
+    errs, stale = [], None
+    now = int(time.time())
     for name, fn in GN_SRC:
         try:
             px, raw = fn()
-            return px, name, raw
         except Exception as e:
             errs.append(f"{name}: {str(e)[:50]}")
+            continue
+        ft = gn_feed_time(raw) if name == "NSE" else now
+        raw = dict(raw)
+        raw["_ft"] = ft or now
+        if name == "NSE" and ft and not FIX and now - ft > GN_STALE:
+            stale = (px, name, raw)
+            errs.append(f"NSE price is {int((now - ft) / 60)} min old")
+            continue
+        return px, name, raw
+    if stale:
+        return stale
     raise ValueError("; ".join(errs))
 
 
@@ -3647,6 +3675,12 @@ def gift_inner(d, now):
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
     if d.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
+    ft = (d.get("raw") or {}).get("_ft")
+    if ft:
+        fa = int(now.timestamp()) - int(ft)
+        h += f'<p class="mut">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
+        if infl and fa > 1200:
+            h += f'<p class="down">This price is {fa // 60} minutes old: the data feed has not updated. It will switch to the next source automatically.</p>'
     m = gn_moods(d["hist"])
     rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}</td></tr>' if m[tf][0] is not None
                     else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
