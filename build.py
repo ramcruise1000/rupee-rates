@@ -3813,6 +3813,22 @@ def run_gift(now):
     with open(GN_PATH, "w", encoding="utf-8") as fh:
         json.dump(d, fh, separators=(",", ":"))
     write("movers/gift.html", gift_inner(d, now))
+    gift_sync_live()
+
+
+def gift_sync_live():
+    """Copy the GIFT panel into live.json too, the file every page already reads every minute, so the panel cannot lag behind the other prices."""
+    try:
+        gp = os.path.join(OUT, "movers", "gift.html")
+        lp = os.path.join(OUT, "live.json")
+        if not (os.path.exists(gp) and os.path.exists(lp)):
+            return
+        j = json.load(open(lp, encoding="utf-8"))
+        j["gift"] = open(gp, encoding="utf-8").read()
+        with open(lp, "w", encoding="utf-8") as f:
+            json.dump(j, f, separators=(",", ":"))
+    except Exception as e:
+        print("[gift nifty] could not add the panel to live.json:", e, file=sys.stderr)
 
 
 def run_gift_panel():
@@ -3902,7 +3918,7 @@ def gift_inner(d, now):
     ft = (d.get("raw") or {}).get("_ft")
     if ft:
         fa = int(now.timestamp()) - int(ft)
-        h += f'<p class="mut">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
+        h += f'<p class="mut" data-ft="{int(ft)}">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
         if infl:
             h += f'<p class="down gstale" data-ft="{int(ft)}" hidden></p>'
     m = gn_moods(d["hist"], last, close)
@@ -3924,9 +3940,13 @@ def gift_js():
     return """<script>(function(){var g=document.getElementById("gn"),b="__B__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
 function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>20){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
-setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){g.innerHTML=h;st()}}).catch(function(){})},60000);
+function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
+function put(h){if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
+function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(put).catch(function(){});
+fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():{}}).then(function(j){put(j.gift)}).catch(function(){})}
+setInterval(function(){if(!document.hidden)pull()},45000);
 setTimeout(st,300);
-if(!g.children.length)fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})})();</script>""".replace("__B__", url(""))
+if(!g.children.length)pull()})();</script>""".replace("__B__", url(""))
 
 
 def sf_html():
@@ -4832,6 +4852,7 @@ def run_live():
     os.makedirs(OUT, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
+    gift_sync_live()
     try:
         run_live_movers(now)
         try:
@@ -5073,6 +5094,7 @@ def main():
     write("robots.txt", f"User-agent: *\nAllow: /\nSitemap: {abs_url('sitemap.xml')}\n")
     write("live.json", json.dumps(live_from_build(coins, markets, moods, usd_inr, datetime.now(timezone.utc), prev_live),
                                   separators=(",", ":")))
+    gift_sync_live()
     print(f"built {len(paths)} pages | fx={'ok' if fx else '-'} crypto={'ok' if coins else '-'} "
           f"fng={'ok' if fng else '-'} markets={len(markets)} moods={len(moods)} global={len(G['daily'])}")
     if STALE:
