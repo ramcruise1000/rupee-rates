@@ -52,5 +52,21 @@ jobs:
             fi
             next=$(( start + 900 ))
             [ "$next" -ge "$end" ] && break
-            sleep $(( next - $(date +%s) ))
+            # between full refreshes, update only the GIFT Nifty price every 3 minutes
+            while [ "$(date +%s)" -lt "$next" ]; do
+              sleep 180
+              [ "$(date +%s)" -ge "$next" ] && break
+              [ "$(date +%s)" -ge "$end" ] && break 2
+              git pull --rebase --autostash -q || true
+              python build.py --gift || true
+              git add docs/movers/gift.html data/gift_nifty.json
+              if ! git diff --cached --quiet; then
+                git commit -q -m "GIFT Nifty price"
+                for i in 1 2 3; do
+                  git push -q && break
+                  git pull --rebase -X ours -q || git rebase --abort || true
+                  sleep 5
+                done
+              fi
+            done
           done
