@@ -3620,23 +3620,39 @@ def gn_nse():
     return gn_parse(nse_get(op, "/api/NextApi/apiClient?functionName=getGiftNifty"))
 
 
-def gn_tv():
-    """Second source: TradingView's public scanner for the GIFT Nifty futures (an unofficial endpoint; may be refused or delayed)."""
+def gn_tv_tickers(which):
+    """TradingView tickers for GIFT Nifty: the continuous contract, or the current and next monthly contracts (NIFTY + month letter + year)."""
+    if which == "cont":
+        return ["NSEIX:NIFTY1!"]
+    t = datetime.now(timezone.utc) + IST
+    out = []
+    for k in (0, 1):
+        m = (t.month - 1 + k) % 12
+        y = t.year + (t.month - 1 + k) // 12
+        out.append("NSEIX:NIFTY%s%d" % ("FGHJKMNQUVXZ"[m], y))
+    return out
+
+
+def gn_tv(which="cont", market="global"):
+    """TradingView's public scanner for the GIFT Nifty futures (an unofficial endpoint; may be refused or delayed)."""
     if FIX:
         raise ValueError("not in test mode")
-    body = json.dumps({"symbols": {"tickers": ["NSEIX:NIFTY1!"], "query": {"types": []}}, "columns": ["close", "change", "update_mode"]}).encode()
-    req = urllib.request.Request("https://scanner.tradingview.com/global/scan", data=body, headers={
+    body = json.dumps({"symbols": {"tickers": gn_tv_tickers(which), "query": {"types": []}}, "columns": ["close", "change", "update_mode"]}).encode()
+    req = urllib.request.Request(f"https://scanner.tradingview.com/{market}/scan", data=body, headers={
         "Content-Type": "application/json", "User-Agent": FO_UA.get("User-Agent", "Mozilla/5.0"), "Origin": "https://www.tradingview.com"})
     with urllib.request.urlopen(req, timeout=25) as r:
         j = json.loads(r.read().decode("utf-8", "replace"))
-    row = (j.get("data") or [None])[0]
-    px = gn_num(row["d"][0]) if row else None
-    if not px:
-        raise ValueError("no price in reply")
-    return px, {"change": row["d"][1], "update_mode": row["d"][2]}
+    for row in j.get("data") or []:
+        px = gn_num(row["d"][0])
+        if px:
+            mode = str(row["d"][2] or "")
+            if "delayed" in mode:
+                raise ValueError("delayed data (" + mode + ")")
+            return px, {"change_pct": row["d"][1], "update_mode": mode, "ticker": row.get("s")}
+    raise ValueError("no price in reply")
 
 
-GN_SRC = (("NSE", gn_nse), ("TradingView", gn_tv))
+GN_SRC = (("NSE", gn_nse), ("TradingView", gn_tv), ("TradingView (contract)", lambda: gn_tv("contracts", "india")))
 
 
 def gn_feed_time(raw):
@@ -3655,27 +3671,41 @@ def gn_feed_time(raw):
 GN_STALE = 600   # seconds: an NSE price older than this is treated as stale and TradingView is tried
 
 
+def gn_nifty_spot():
+    """Last Nifty 50 spot price from the live file, used only to reject an impossible GIFT price."""
+    try:
+        return json.load(open(os.path.join(OUT, "live.json"), encoding="utf-8"))["idx"]["nifty-50"]["last"]
+    except Exception:
+        return None
+
+
 def gn_fetch():
-    """(price, source name, raw fields). NSE first; if its own timestamp is old, the fresher TradingView price is used."""
-    errs, stale = [], None
+    """(price, source name, raw fields). Every source is asked; a price that is far from the Nifty spot is rejected,
+    and the one with the newest feed time wins (NSE on a tie)."""
+    errs, ok = [], []
     now = int(time.time())
+    spot = gn_nifty_spot()
     for name, fn in GN_SRC:
         try:
             px, raw = fn()
         except Exception as e:
-            errs.append(f"{name}: {str(e)[:50]}")
+            errs.append(f"{name}: {str(e)[:40]}")
             continue
-        ft = gn_feed_time(raw) if name == "NSE" else now
+        if spot and abs(px / spot - 1) > 0.03:
+            errs.append(f"{name}: {px:,.0f} is far from Nifty {spot:,.0f}, rejected")
+            continue
+        ft = gn_feed_time(raw) if name == "NSE" else None
         raw = dict(raw)
         raw["_ft"] = ft or now
-        if name == "NSE" and ft and not FIX and now - ft > GN_STALE:
-            stale = (px, name, raw)
-            errs.append(f"NSE price is {int((now - ft) / 60)} min old")
-            continue
-        return px, name, raw
-    if stale:
-        return stale
-    raise ValueError("; ".join(errs))
+        ok.append((raw["_ft"], -len(ok), px, name, raw))
+        if FIX:
+            break
+    if not ok:
+        raise ValueError("; ".join(errs))
+    ok.sort(reverse=True)
+    ft, _, px, name, raw = ok[0]
+    raw["_alt"] = {n: round(p, 2) for _, _, p, n, _ in ok[1:]}
+    return px, name, raw
 
 
 def gn_hours(now):
@@ -3808,10 +3838,16 @@ def gift_inner(d, now):
     close = cl.get(ck) if ck else None
     fb = False
     if not close:
+        raw_ = d.get("raw") or {}
         try:
-            dc = float(str((d.get("raw") or {}).get("daychange")).replace(",", ""))
+            dc = float(str(raw_.get("daychange")).replace(",", ""))
         except ValueError:
             dc = None
+        if dc is None and raw_.get("change_pct") not in (None, ""):
+            try:
+                dc = last - last / (1 + float(raw_["change_pct"]) / 100)
+            except (ValueError, ZeroDivisionError):
+                dc = None
         if dc is not None and last - dc > 0:
             close, fb, ck = last - dc, True, None
     ago = int(now.timestamp()) - (d.get("t") or 0)
@@ -3848,8 +3884,8 @@ def gift_inner(d, now):
     if ft:
         fa = int(now.timestamp()) - int(ft)
         h += f'<p class="mut">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
-        if infl and fa > 1200:
-            h += f'<p class="down">This price is {fa // 60} minutes old: the data feed has not updated. It will switch to the next source automatically.</p>'
+        if infl:
+            h += f'<p class="down gstale" data-ft="{int(ft)}" hidden></p>'
     m = gn_moods(d["hist"], last, close)
     rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f' <span class="mut">({esc(m[tf][2])})</span>' if m[tf][2] else ''}</td></tr>' if m[tf][0] is not None
                     else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
@@ -3867,7 +3903,10 @@ def gift_html():
 
 def gift_js():
     return """<script>(function(){var g=document.getElementById("gn"),b="__B__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})},60000);
+function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>20){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
+setInterval(st,20000);
+setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){g.innerHTML=h;st()}}).catch(function(){})},60000);
+setTimeout(st,300);
 if(!g.children.length)fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})})();</script>""".replace("__B__", url(""))
 
 
