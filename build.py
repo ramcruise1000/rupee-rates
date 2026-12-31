@@ -437,9 +437,9 @@ def mood_label_g(s, kind):
 MOOD_SPREAD = 1.4   # see mood_g
 
 
-def mood_g(closes, tf):
+def mood_g(closes, tf, p=None):
     """(score, components) from closes (oldest first) or None. Volatility-normalised, own method."""
-    p = GTFS[tf]
+    p = p or GTFS[tf]
     if len(closes) < max(p["ma"], p["vl"], p["ret"]) + 2 or min(closes[-p["vl"] - 1:]) <= 0:
         return None
     import math
@@ -561,7 +561,7 @@ def collect_globals():
 CSS = """
 :root{--bg:#fafaf7;--fg:#1c1c1a;--mut:#6b6b64;--card:#fff;--line:#e4e2da;--acc:#0b6b4d;--acc2:#e8f3ee;--warn:#fff7e0}
 @media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe5;--mut:#a3a29a;--card:#1f1f1c;--line:#333330;--acc:#5fd0a1;--acc2:#1c2b25;--warn:#2b2615}}
-html{scroll-behavior:smooth}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.sf{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+html{scroll-behavior:smooth}#totop{position:fixed;left:14px;bottom:18px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--acc);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}#totop[hidden]{display:none}[id]{scroll-margin-top:56px}.jn{flex-wrap:nowrap;position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 2px;margin:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line)}.jn a{padding:6px 12px;border:1px solid var(--line);border-radius:18px;text-decoration:none;font-size:.9rem;background:var(--card)}.trend{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.trend h3,.sf h3{margin:.4em 0;font-size:1rem}.sf{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.sf input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}.sf ul{list-style:none;margin:4px 0;padding:0}.sf li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.sf h4{margin:.6em 0 .2em}.sf .sfr{padding:6px 0;border-top:1px solid var(--line)}.sf .tp{margin-left:6px}@media(min-width:1460px){.lside{position:fixed;left:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}.gn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:0 0 12px;font-size:.88rem}.gn h3{margin:.4em 0;font-size:1rem}.gn .gb{font-size:1.6rem;font-weight:700;margin:.1em 0}.gn .gp{display:none}.gn h4{margin:.7em 0 .2em}.gn p{margin:.25em 0}.gn .gm{width:100%}.gn .gm td{padding:3px 6px;vertical-align:top}.gn .gm td:first-child{white-space:nowrap}@media(max-width:1459px){.gn{max-height:46px;overflow:hidden}.gn.open{max-height:none}.gn h3{cursor:pointer}.gn .gp{display:inline;font-weight:400;margin-left:6px}.gn .gb{display:none}.gn.open .gb{display:block}.gn.open .gp{display:none}}@media(max-width:1459px){.sf{max-height:46px;overflow:hidden}.sf.open{max-height:none}.sf h3{cursor:pointer}.sf h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.sf.open h3::after{content:''}}.trend button{font:inherit;font-size:.8rem;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 4px 0}.trend button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.trend [hidden]{display:none!important}.trend h4{margin:.7em 0 .2em}.trend ul{list-style:none;margin:0;padding:0}.trend li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.trend li .tp{margin-left:auto}.trend li div{flex-basis:100%}@media(max-width:1459px){.trend{max-height:46px;overflow:hidden;cursor:pointer}.trend.open{max-height:none}.trend h3::after{content:' (tap to open)';font-weight:400;color:var(--mut);font-size:.8rem}.trend.open h3::after{content:' (tap to close)'}}@media(min-width:1460px){.trend{position:fixed;right:10px;top:110px;width:250px;max-height:calc(100vh - 130px);overflow:auto;z-index:5}}*{box-sizing:border-box}.topbar{max-width:900px;margin:8px auto 0;padding:8px 14px;background:var(--acc2);border-radius:10px;font-size:.92rem;text-align:center}.topbar a{font-weight:700;margin:0 6px}.topbar small{color:var(--mut)}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--acc)}header,footer,main{max-width:900px;margin:0 auto;padding:16px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 header a.brand{font-weight:700;font-size:1.15rem;text-decoration:none;color:var(--fg)}
@@ -3445,6 +3445,173 @@ def search_json():
     return json.dumps({"p": {k: [v[0], v[1]] for k, v in MV_PAT.items()}, "fr": SF_FR, "t": MV["intra"], "a": list(out.values())}, separators=(",", ":"))
 
 
+# ---------------------------------------------------------------- GIFT Nifty futures: price, price at the Indian close, and mood from our own saved samples
+GN_PATH = os.path.join(DATA, "gift_nifty.json")
+GN_TF = (("15m", "15 min", 900, {"ma": 16, "vl": 32, "range": 64, "ret": 4, "vw": 8, "ma_txt": "4-hour", "range_txt": "16-hour", "ret_txt": "1 hour"}),
+         ("1h", "1 hour", 3600, {"ma": 12, "vl": 24, "range": 48, "ret": 4, "vw": 6, "ma_txt": "12-hour", "range_txt": "48-hour", "ret_txt": "4 hours"}),
+         ("1d", "1 day", "d", {"ma": 10, "vl": 20, "range": 30, "ret": 3, "vw": 6, "ma_txt": "10-day", "range_txt": "30-day", "ret_txt": "3 days"}),
+         ("1w", "1 week", "w", {"ma": 6, "vl": 12, "range": 20, "ret": 2, "vw": 4, "ma_txt": "6-week", "range_txt": "20-week", "ret_txt": "2 weeks"}))
+
+
+def gn_load():
+    try:
+        d = json.load(open(GN_PATH, encoding="utf-8"))
+    except Exception:
+        d = {}
+    d.setdefault("hist", []); d.setdefault("closes", {})
+    return d
+
+
+def gn_num(x):
+    try:
+        v = float(str(x).replace(",", ""))
+        return v if v > 0 else None
+    except Exception:
+        return None
+
+
+def gn_parse(j):
+    """Find the GIFT Nifty block anywhere in NSE's reply and read its last price (field names are matched loosely)."""
+    def find(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if str(k).lower() in ("giftnifty", "gift_nifty") and isinstance(v, dict):
+                    return v
+            for v in o.values():
+                r = find(v)
+                if r:
+                    return r
+        elif isinstance(o, list):
+            for v in o:
+                r = find(v)
+                if r:
+                    return r
+        return None
+    g = find(j)
+    if not g:
+        raise ValueError("no giftNifty block; keys " + ",".join(list(j)[:6]) if isinstance(j, dict) else "unexpected reply")
+    low = {str(k).lower(): v for k, v in g.items()}
+    for k in ("lastprice", "last", "ltp", "lasttradedprice", "price", "closeprice"):
+        px = gn_num(low.get(k))
+        if px:
+            return px
+    raise ValueError("no price field; keys " + ",".join(list(g)[:8]))
+
+
+def gn_fetch():
+    if FIX:
+        j = fixture("gift_nifty.json")
+        if not j:
+            raise ValueError("no fixture")
+        return gn_parse(j)
+    op = nse_open()
+    return gn_parse(nse_get(op, "/api/NextApi/apiClient?functionName=getGiftNifty"))
+
+
+def gn_hours(now):
+    """Is the Indian cash market open (9:15 to 15:30 IST on weekdays)?"""
+    t = now + IST
+    return t.weekday() < 5 and (9, 15) <= (t.hour, t.minute) < (15, 30)
+
+
+def gn_bars(hist, kind):
+    keys, last = [], {}
+    for ts, px in hist:
+        dt = datetime.fromtimestamp(ts, timezone.utc) + IST
+        k = int(ts // kind) if isinstance(kind, int) else dt.date().isoformat() if kind == "d" else "%d-%02d" % dt.isocalendar()[:2]
+        if k not in last:
+            keys.append(k)
+        last[k] = px
+    return [last[k] for k in keys]
+
+
+def gn_moods(hist):
+    out = {}
+    for tf, label, kind, p in GN_TF:
+        c = gn_bars(hist, kind)
+        need = max(p["ma"], p["vl"], p["ret"]) + 2
+        r = mood_g(c, "daily", p) if len(c) >= need else None
+        out[tf] = [round(r[0]), mood_label(r[0])] if r else [None, f"{len(c)} of {need} bars"]
+    return out
+
+
+def run_gift(now):
+    """One sample of the GIFT Nifty price. Saves it, notes the price at the Indian close, and writes the panel."""
+    d = gn_load()
+    ts = int(now.timestamp())
+    try:
+        px = gn_fetch()
+        if not d["hist"] or ts - d["hist"][-1][0] >= 240:
+            d["hist"].append([ts, round(px, 2)])
+        d["last"], d["t"] = round(px, 2), ts
+        d["err"] = ""
+    except Exception as e:
+        d["err"] = str(e)[:90]
+        print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
+    # the price at the Indian close: the last sample from 15:00 to 15:30 IST, or the first one up to 40 minutes after
+    t = now + IST
+    day = t.date().isoformat()
+    if t.weekday() < 5 and (t.hour, t.minute) >= (15, 30) and day not in d["closes"]:
+        base = datetime(t.year, t.month, t.day, 15, 30, tzinfo=timezone.utc) - IST
+        b = int(base.timestamp())
+        pre = [x for x in d["hist"] if b - 1800 <= x[0] <= b]
+        post = [x for x in d["hist"] if b < x[0] <= b + 2400]
+        pick = pre[-1] if pre else post[0] if post else None
+        if pick:
+            d["closes"][day] = pick[1]
+    cut = ts - 120 * 86400
+    d["hist"] = [x for x in d["hist"] if x[0] >= cut][-12000:]
+    d["closes"] = dict(sorted(d["closes"].items())[-60:])
+    os.makedirs(DATA, exist_ok=True)
+    with open(GN_PATH, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, separators=(",", ":"))
+    write("movers/gift.html", gift_inner(d, now))
+
+
+def gift_inner(d, now):
+    last = d.get("last")
+    if not last:
+        return ('<h3>GIFT Nifty futures</h3><p class="mut">Price not available yet.' + (f' ({esc(d["err"])})' if d.get("err") else "") +
+                ' It appears after the next live refresh if NSE allows the request. Run Test data sources to check.</p>')
+    t = now + IST
+    today = t.date().isoformat()
+    cl = d.get("closes", {})
+    infl = gn_hours(now)
+    pool = [k for k in cl if k < today] if (infl or (t.weekday() < 5 and (t.hour, t.minute) < (9, 15))) else list(cl)
+    ck = max(pool) if pool else None
+    close = cl.get(ck) if ck else None
+    ago = int(now.timestamp()) - (d.get("t") or 0)
+    h = (f'<h3>GIFT Nifty futures <span class="gp">{last:,.2f}</span></h3>')
+    h += f'<p class="gb">{last:,.2f}</p>'
+    if close:
+        diff = last - close
+        lab = datetime.strptime(ck, "%Y-%m-%d").strftime("%a %d %b")
+        cls = "up" if diff > 0 else "down" if diff < 0 else ""
+        h += (f'<p class="mut">{"Previous Indian close" if infl else "At Indian market close"} ({esc(lab)}, 3:30 pm IST)</p><p><b>{close:,.2f}</b></p>'
+              f'<p class="{cls}">{"Now vs that close" if not infl else "Change"}: {diff:+,.2f} ({diff / close * 100:+.2f}%)</p>')
+    else:
+        h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:30 pm IST.</p>'
+    h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}.</p>'
+    m = gn_moods(d["hist"])
+    rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}</td></tr>' if m[tf][0] is not None
+                    else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
+    h += (f'<h4>GIFT Nifty mood</h4><table class="gm"><tbody>{rows}</tbody></table>'
+          '<p class="mut">Our own 0 to 100 estimate (not the Tickertape MMI), built from this price on shorter windows because history is saved only from when this panel started. '
+          'It works after Indian market hours too. Not advice.</p>')
+    return h
+
+
+def gift_html():
+    d = gn_load()
+    now = datetime.now(timezone.utc)
+    return f'<aside class="gn" id="gn">{gift_inner(d, now)}</aside>'
+
+
+def gift_js():
+    return """<script>(function(){var g=document.getElementById("gn"),b="__B__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+setInterval(function(){if(document.hidden)return;fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h)g.innerHTML=h}).catch(function(){})},60000)})();</script>""".replace("__B__", url(""))
+
+
 def sf_html():
     return ('<aside class="sf" id="sf"><h3>Check a stock or coin</h3><input id="sfq" type="search" placeholder="Type a name, e.g. TCS or Bitcoin" autocomplete="off">'
             '<ul id="sfs"></ul><div id="sfr"><p class="mut">Type a name to see its momentum on 15 min, 1 hour, 4 hours and today, and whether a winning pattern is signalling.</p></div></aside>')
@@ -3558,8 +3725,10 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
           ("Rates", "rates", bool(fx))]
     jump = '<nav class="jn" aria-label="Jump to a section">' + "".join(f'<a href="#{i}">{esc(n)}</a>' for n, i, ok in jl if ok) + f'<a href="{url("journal/")}">Signal journal</a></nav>'
     trend = (f'<aside class="trend" id="trend">{trend_html()}</aside>{trend_js()}') if movers_on() and ROWS.get("15m") else ""
+    left = gift_html() + gift_js()
     if movers_on() and ROWS.get("15m"):
-        trend += sf_html() + sf_js()
+        left += sf_html() + sf_js()
+    trend += f'<div class="lside">{left}</div>'
     body = f"""<h1 class="hm">Global Market Mood Index</h1>
 {jump}{trend}<div id="mood">{hero}</div>{movers_html()}{fo_html()}<div id="moodtable">{sections}</div><h2 id="prices" style="margin-top:1.4em">Live prices</h2>{mk}{home_global()}{cr}{cta("markets", "Want to invest?")}{cta("crypto", "Buying crypto in India?")}{fxs}{cta("currency", "Sending money to India?")}
 {data_status()}<p class="note">{esc(DISC_MARKET)}</p>"""
@@ -4253,6 +4422,10 @@ def run_probe():
         lines.append(f"| {name} | {y} | {cc} |")
         print(f"{name:32s} yahoo={y:28s} cnbc={cc}")
     nse = probe_nse()
+    try:
+        nse.append(("NSE GIFT Nifty (getGiftNifty)", f"OK: {gn_fetch():,.2f}"))
+    except Exception as e:
+        nse.append(("NSE GIFT Nifty (getGiftNifty)", f"FAIL ({str(e)[:80]})"))
     lines += ["", "| NSE derivatives data | Result |", "| --- | --- |"] + [f"| {a} | {b} |" for a, b in nse]
     for a, b in nse:
         print(f"{a:40s} {b}")
@@ -4335,6 +4508,10 @@ def run_live():
     os.makedirs(OUT, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
+    try:
+        run_gift(now)
+    except Exception as e:
+        print("[gift nifty] skipped:", e, file=sys.stderr)
     try:
         run_live_movers(now)
         try:
@@ -4523,6 +4700,10 @@ def main():
     paths = [""]
     write("", home_page(fx if MODS.get("currency", True) else None, markets, moods,
                         coins, fng, usd_inr, history, today))
+    try:
+        run_gift(datetime.now(timezone.utc))
+    except Exception as e:
+        print("[gift nifty] skipped:", e, file=sys.stderr)
     if movers_on():
         write_movers_fragments()
         write_coinmood()
