@@ -1388,7 +1388,7 @@ function up(pane){
  ((CM&&CM[pane.getAttribute('data-tf')])||[]).forEach(function(r){var seg=r[5],open=!(CM.open&&CM.open[seg]===false);
   if(open&&seg!=='Crypto'&&!fresh){hid++;return;}
   cn++;es.push({n:r[0],h:r[1],g:r[2]+(open?'':' (market closed)'),s:Math.round(r[4]),k:r[3],sg:seg,fo:/F&O/.test(r[2])});});
- var tm=CM&&CM.t?new Date(CM.t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+ var tm=CM&&CM.t?new Date(CM.t*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})+' IST':'';
  var more=cn?' ('+cn+' stocks and coins checked, last update '+tm+')':'';
  if(CM&&hid)more+=' Stock scores for open markets are more than 45 minutes old, so they stay hidden until the next live refresh.';
  var vis=es.filter(inseg);
@@ -2674,12 +2674,12 @@ def jr_trades(es, FL, running=False):
             else:
                 state = "<b>Running</b>"
             until = datetime.fromtimestamp(e["t0"] + LRN_H * LRN_BARSEC[e["f"]], timezone.utc) + IST
-            state += f'<div class="mut">closes by about {until.strftime("%d %b %H:%M" if e["f"] not in ("1d", "1w") else "%d %b")} if no level is hit</div>'
+            state += f'<div class="mut">closes by about {until.strftime("%d %b %H:%M IST" if e["f"] not in ("1d", "1w") else "%d %b")} if no level is hit</div>'
         else:
             state = (f'<b>{esc(JR_ST[e["st"]])}</b>' + ("" if e["R"] is None else f' <b>{e["R"]:+.2f}R</b>') +
                      ("" if e["px1"] is None else f'<div class="mut">out {esc(jr_price(e, e["px1"]))}</div>'))
         why = e.get("why") or f'Pattern: {e["pat"]}.'
-        rows += (f'<tr data-g="{esc(e["g"])}"><td>{esc(t0.strftime("%d %b %H:%M"))}<div class="mut">{esc(FL[e["f"]])}</div></td>'
+        rows += (f'<tr data-g="{esc(e["g"])}"><td>{esc(t0.strftime("%d %b %H:%M"))} IST<div class="mut">{esc(FL[e["f"]])}</div></td>'
                  f'<td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut"><b>{"Winning pattern" if e["src"] == "pattern" else "Big-move study"}:</b> {esc(e["pat"])}</div>'
                  f'<div class="mut">{esc(why)}</div></td>'
                  f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b><div class="mut">Entry {esc(jr_price(e, e["px"]))}<br>Stop {esc(jr_price(e, e["stop"]))}<br>Target {esc(jr_price(e, e["tgt"]))}</div></td>'
@@ -2708,11 +2708,11 @@ def jr_done(es, FL):
             mv = e["d"] * (e["px1"] - e["px"]) / e["px"] * 100
             cls = "up" if e["R"] > 0 else "down"
             res = f'<b class="{cls}">{e["R"]:+.2f}R</b><div class="mut">{mv:+.2f}% on the price</div>'
-            ex = (f'{esc(jr_price(e, e["px1"]))}<div class="mut">{esc(t1.strftime("%d %b %H:%M"))}<br>{esc(JR_ST[e["st"]])}</div>')
+            ex = (f'{esc(jr_price(e, e["px1"]))}<div class="mut">{esc(t1.strftime("%d %b %H:%M"))} IST<br>{esc(JR_ST[e["st"]])}</div>')
         dur = jr_dur(e["t1"] - e["t0"]) if e["t1"] else ""
         rows += (f'<tr data-g="{esc(e["g"])}"><td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut">{esc(FL[e["f"]])}: {esc(e["pat"])}</div></td>'
                  f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b></td>'
-                 f'<td>{esc(jr_price(e, e["px"]))}<div class="mut">{esc(t0.strftime("%d %b %H:%M"))}</div><div class="mut">stop {esc(jr_price(e, e["stop"]))}<br>target {esc(jr_price(e, e["tgt"]))}</div></td>'
+                 f'<td>{esc(jr_price(e, e["px"]))}<div class="mut">{esc(t0.strftime("%d %b %H:%M"))} IST</div><div class="mut">stop {esc(jr_price(e, e["stop"]))}<br>target {esc(jr_price(e, e["tgt"]))}</div></td>'
                  f'<td>{ex}</td><td>{res}<div class="mut">held {esc(dur)}</div></td></tr>')
     return ('<div class="lst"><table><thead><tr><th>Asset</th><th>Side</th><th>Entry (price, time IST)</th><th>Exit (price, time IST)</th><th>Result</th></tr></thead>'
             f'<tbody>{rows}</tbody></table></div><p class="mut jn0" hidden>None for this market.</p>')
@@ -2811,7 +2811,7 @@ def jr_write(now):
 def journal_page(today):
     chips = "".join(f'<button data-gm="{m}"{" class=on" if m == "all" else ""}>{"All markets" if m == "all" else m}</button>' for m in ("all", "India", "US", "Crypto", "Global"))
     body = (f'<h1>Signal journal</h1><style>.jf button,.gf button{{font:inherit;font-size:.85rem;padding:4px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}}.jf button.on,.gf button.on{{background:var(--acc);color:#fff;border-color:var(--acc)}}.gf{{position:sticky;top:0;z-index:15;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}}</style>'
-            f'<p class="mut">Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
+            f'<p class="mut">All times on this page are Indian Standard Time (IST, UTC+5:30). Every signal shown under Movers is recorded here when it appears, with the entry price, a stop, a target and the result. '
             f'Nothing is deleted or edited afterwards, so this is an honest record of how the signals actually did. It is a statistical record, not advice or a promise of future results.</p>'
             f'<div class="gf"><span class="mut">Show my market:</span> {chips}</div>'
             f'<div id="jr">{jr_fragment(datetime.now(timezone.utc))}</div>'
@@ -3447,6 +3447,7 @@ def search_json():
 
 # ---------------------------------------------------------------- GIFT Nifty futures: price, price at the Indian close, and mood from our own saved samples
 GN_PATH = os.path.join(DATA, "gift_nifty.json")
+GN_CLOSE = (15, 40)   # the Indian market closes at 15:40 IST; the GIFT Nifty price at that moment is saved as the Indian close
 GN_TF = (("15m", "15 min", 900, {"ma": 16, "vl": 32, "range": 64, "ret": 4, "vw": 8, "ma_txt": "4-hour", "range_txt": "16-hour", "ret_txt": "1 hour"}),
          ("1h", "1 hour", 3600, {"ma": 12, "vl": 24, "range": 48, "ret": 4, "vw": 6, "ma_txt": "12-hour", "range_txt": "48-hour", "ret_txt": "4 hours"}),
          ("1d", "1 day", "d", {"ma": 10, "vl": 20, "range": 30, "ret": 3, "vw": 6, "ma_txt": "10-day", "range_txt": "30-day", "ret_txt": "3 days"}),
@@ -3494,11 +3495,11 @@ def gn_parse(j):
     for k in ("lastprice", "last", "ltp", "lasttradedprice", "price", "closeprice"):
         px = gn_num(low.get(k))
         if px:
-            return px
+            return px, {str(a): b for a, b in list(g.items())[:14] if isinstance(b, (str, int, float))}
     raise ValueError("no price field; keys " + ",".join(list(g)[:8]))
 
 
-def gn_fetch():
+def gn_nse():
     if FIX:
         j = fixture("gift_nifty.json")
         if not j:
@@ -3508,10 +3509,41 @@ def gn_fetch():
     return gn_parse(nse_get(op, "/api/NextApi/apiClient?functionName=getGiftNifty"))
 
 
+def gn_tv():
+    """Second source: TradingView's public scanner for the GIFT Nifty futures (an unofficial endpoint; may be refused or delayed)."""
+    if FIX:
+        raise ValueError("not in test mode")
+    body = json.dumps({"symbols": {"tickers": ["NSEIX:NIFTY1!"], "query": {"types": []}}, "columns": ["close", "change", "update_mode"]}).encode()
+    req = urllib.request.Request("https://scanner.tradingview.com/global/scan", data=body, headers={
+        "Content-Type": "application/json", "User-Agent": FO_UA.get("User-Agent", "Mozilla/5.0"), "Origin": "https://www.tradingview.com"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        j = json.loads(r.read().decode("utf-8", "replace"))
+    row = (j.get("data") or [None])[0]
+    px = gn_num(row["d"][0]) if row else None
+    if not px:
+        raise ValueError("no price in reply")
+    return px, {"change": row["d"][1], "update_mode": row["d"][2]}
+
+
+GN_SRC = (("NSE", gn_nse), ("TradingView", gn_tv))
+
+
+def gn_fetch():
+    """(price, source name, raw fields) from the first source that answers."""
+    errs = []
+    for name, fn in GN_SRC:
+        try:
+            px, raw = fn()
+            return px, name, raw
+        except Exception as e:
+            errs.append(f"{name}: {str(e)[:50]}")
+    raise ValueError("; ".join(errs))
+
+
 def gn_hours(now):
-    """Is the Indian cash market open (9:15 to 15:30 IST on weekdays)?"""
+    """Is the Indian cash market open (9:15 to 15:40 IST on weekdays)?"""
     t = now + IST
-    return t.weekday() < 5 and (9, 15) <= (t.hour, t.minute) < (15, 30)
+    return t.weekday() < 5 and (9, 15) <= (t.hour, t.minute) < GN_CLOSE
 
 
 def gn_bars(hist, kind):
@@ -3540,28 +3572,30 @@ def run_gift(now):
     d = gn_load()
     ts = int(now.timestamp())
     try:
-        px = gn_fetch()
+        px, src, raw = gn_fetch()
         if not d["hist"] or ts - d["hist"][-1][0] >= 240:
             d["hist"].append([ts, round(px, 2)])
-        d["last"], d["t"] = round(px, 2), ts
+        d["last"], d["t"], d["src"], d["raw"] = round(px, 2), ts, src, raw
         d["err"] = ""
     except Exception as e:
         d["err"] = str(e)[:90]
         print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
-    # the price at the Indian close: the last sample from 15:00 to 15:30 IST, or the first one up to 40 minutes after
+    # the price at the Indian close: the last sample from 15:10 to 15:40 IST, or the first one up to 3 hours after
     t = now + IST
     day = t.date().isoformat()
-    if t.weekday() < 5 and (t.hour, t.minute) >= (15, 30) and day not in d["closes"]:
-        base = datetime(t.year, t.month, t.day, 15, 30, tzinfo=timezone.utc) - IST
+    if t.weekday() < 5 and (t.hour, t.minute) >= GN_CLOSE and day not in d["closes"]:
+        base = datetime(t.year, t.month, t.day, *GN_CLOSE, tzinfo=timezone.utc) - IST
         b = int(base.timestamp())
         pre = [x for x in d["hist"] if b - 1800 <= x[0] <= b]
-        post = [x for x in d["hist"] if b < x[0] <= b + 2400]
+        post = [x for x in d["hist"] if b < x[0] <= b + 10800]
         pick = pre[-1] if pre else post[0] if post else None
         if pick:
             d["closes"][day] = pick[1]
+            d.setdefault("close_t", {})[day] = pick[0]
     cut = ts - 120 * 86400
     d["hist"] = [x for x in d["hist"] if x[0] >= cut][-12000:]
     d["closes"] = dict(sorted(d["closes"].items())[-60:])
+    d["close_t"] = {k: v for k, v in d.get("close_t", {}).items() if k in d["closes"]}
     os.makedirs(DATA, exist_ok=True)
     with open(GN_PATH, "w", encoding="utf-8") as fh:
         json.dump(d, fh, separators=(",", ":"))
@@ -3587,11 +3621,14 @@ def gift_inner(d, now):
         diff = last - close
         lab = datetime.strptime(ck, "%Y-%m-%d").strftime("%a %d %b")
         cls = "up" if diff > 0 else "down" if diff < 0 else ""
-        h += (f'<p class="mut">{"Previous Indian close" if infl else "At Indian market close"} ({esc(lab)}, 3:30 pm IST)</p><p><b>{close:,.2f}</b></p>'
+        ct = (d.get("close_t") or {}).get(ck)
+        base = datetime(int(ck[:4]), int(ck[5:7]), int(ck[8:]), *GN_CLOSE, tzinfo=timezone.utc) - IST
+        apx = f", approx., sampled {(datetime.fromtimestamp(ct, timezone.utc) + IST).strftime('%H:%M')} IST" if ct and abs(ct - base.timestamp()) > 900 else ""
+        h += (f'<p class="mut">{"Previous Indian close" if infl else "At Indian market close"} ({esc(lab)}, 3:40 pm IST{apx})</p><p><b>{close:,.2f}</b></p>'
               f'<p class="{cls}">{"Now vs that close" if not infl else "Change"}: {diff:+,.2f} ({diff / close * 100:+.2f}%)</p>')
     else:
-        h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:30 pm IST.</p>'
-    h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}.</p>'
+        h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:40 pm IST.</p>'
+    h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
     m = gn_moods(d["hist"])
     rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}</td></tr>' if m[tf][0] is not None
                     else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
@@ -4422,10 +4459,13 @@ def run_probe():
         lines.append(f"| {name} | {y} | {cc} |")
         print(f"{name:32s} yahoo={y:28s} cnbc={cc}")
     nse = probe_nse()
-    try:
-        nse.append(("NSE GIFT Nifty (getGiftNifty)", f"OK: {gn_fetch():,.2f}"))
-    except Exception as e:
-        nse.append(("NSE GIFT Nifty (getGiftNifty)", f"FAIL ({str(e)[:80]})"))
+    for nm, fn in GN_SRC:
+        try:
+            px, raw = fn()
+            nse.append((f"GIFT Nifty via {nm}", f"OK: {px:,.2f}"))
+            nse.append((f"GIFT Nifty fields from {nm}", ", ".join(f"{k}={v}" for k, v in list(raw.items())[:12])))
+        except Exception as e:
+            nse.append((f"GIFT Nifty via {nm}", f"FAIL ({str(e)[:80]})"))
     lines += ["", "| NSE derivatives data | Result |", "| --- | --- |"] + [f"| {a} | {b} |" for a, b in nse]
     for a, b in nse:
         print(f"{a:40s} {b}")
