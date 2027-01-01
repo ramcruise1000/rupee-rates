@@ -2178,19 +2178,24 @@ def fetch_ohlc(sym, base, hl=None):
     q = res["indicators"]["quote"][0]
     n = len(res["timestamp"])
     hs, ls, vs = q.get("high") or [None] * n, q.get("low") or [None] * n, q.get("volume") or [None] * n
-    c, h, l, v, ts = [], [], [], [], []
+    os_ = q.get("open") or [None] * n
+    c, h, l, v, ts, o = [], [], [], [], [], []
     for i in range(n):
         x = q["close"][i]
         if x is None:
             continue
         c.append(rs(x)); h.append(rs(hs[i] if hs[i] is not None else x))
         l.append(rs(ls[i] if ls[i] is not None else x)); v.append(vs[i] or 0); ts.append(res["timestamp"][i])
+        o.append(rs(os_[i] if os_[i] is not None else x))
     if base == "h1":
         c, h, l, v, ts = merge_stub_bars(sym, c, h, l, v, ts)
     if len(c) < 30:
         raise RuntimeError("too few bars for " + sym)
     k = MV_FETCH[base][2]
-    return {"c": c[-k:], "h": h[-k:], "l": l[-k:], "v": v[-k:], "t": ts[-1], "ts": ts[-k:]}
+    out = {"c": c[-k:], "h": h[-k:], "l": l[-k:], "v": v[-k:], "t": ts[-1], "ts": ts[-k:]}
+    if base != "h1" and len(o) == len(c):
+        out["o"] = o[-k:]
+    return out
 
 
 def merge_stub_bars(sym, c, h, l, v, ts):
@@ -3004,6 +3009,51 @@ def mo_update(now):
     mo_save()
 
 
+def mo_current(markets=("India", "US"), today_only=True):
+    """Stocks that are right now LOW_MOVE percent above their day low / below their day high, from the latest 15-minute bars.
+    Each item: (move %, row, low, high, open, previous close)."""
+    ts_now = int(time.time())
+    rise, fall = [], []
+    for r in ROWS.get("15m", {}).values():
+        d_ = r.get("dlo")
+        if not (d_ and r.get("price") and r["g"] in markets and d_[0] > 0 and d_[1] > 0):
+            continue
+        if today_only and not FIX and jr_loc(r["g"], d_[2]).date() != jr_loc(r["g"], ts_now).date():
+            continue
+        if time.time() - (r.get("t") or 0) > 3 * 86400:
+            continue
+        item = lambda mv: (mv, r, d_[0], d_[1], d_[4] if len(d_) > 4 else None, d_[5] if len(d_) > 5 else None)
+        up = (r["price"] / d_[0] - 1) * 100
+        dn = (d_[1] - r["price"]) / d_[1] * 100
+        if up >= LOW_MOVE:
+            rise.append(item(up))
+        if dn >= LOW_MOVE:
+            fall.append(item(dn))
+    rise.sort(key=lambda x: -x[0])
+    fall.sort(key=lambda x: -x[0])
+    return rise, fall
+
+
+def mo_live_table(items, kind):
+    """Full detail for the journal page: last price, today's open, high, low and the previous close."""
+    if not items:
+        return '<p class="mut">No stock is at this level right now.</p>'
+    out = ""
+    for mv, r, lo, hi, op, pc in items:
+        c = r["cur"]
+        f = lambda x: "-" if x is None else f"{c}{x:,.2f}"
+        nm = f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])
+        chg = (r["price"] / pc - 1) * 100 if pc else None
+        cls = "up" if chg and chg > 0 else "down" if chg and chg < 0 else ""
+        out += (f'<tr data-g="{esc(r["g"])}"><td><b>{nm}</b><div class="mut">{esc(r["g"])}</div></td>'
+                f'<td class="n"><b>{c}{r["price"]:,.2f}</b><div class="{cls}">{"" if chg is None else format(chg, "+.2f") + "% on prev. close"}</div></td>'
+                f'<td class="n">{f(op)}</td><td class="n">{f(hi)}</td><td class="n">{f(lo)}</td><td class="n">{f(pc)}</td>'
+                f'<td class="n {"up" if kind == "rise" else "down"}"><b>{"+" if kind == "rise" else "-"}{mv:.1f}%</b><div class="mut">from day {"low" if kind == "rise" else "high"}</div></td></tr>')
+    return ('<div class="lst"><table><thead><tr><th>Stock</th><th class="n">Last price</th><th class="n">Open</th><th class="n">High</th><th class="n">Low</th>'
+            '<th class="n">Previous close</th><th class="n">Move</th></tr></thead>'
+            f'<tbody>{out}</tbody></table></div>')
+
+
 def mo_rows_html(es):
     if not es:
         return '<p class="mut">None yet today.</p>'
@@ -3023,10 +3073,14 @@ def mo_rows_html(es):
 def mo_fragment(now):
     days = {jr_loc("India", int(now.timestamp())).date().isoformat(), jr_loc("US", int(now.timestamp())).date().isoformat()}
     cur = [e for d in days for e in MO.get(d, [])]
-    h = ""
+    rise, fall = mo_current()
+    h = (f'<h2>Right now: up {LOW_MOVE:g}% or more from the day low ({len(rise)})</h2>' + mo_live_table(rise, "rise") +
+         f'<h2>Right now: down {LOW_MOVE:g}% or more from the day high ({len(fall)})</h2>' + mo_live_table(fall, "fall") +
+         '<p class="mut">These lists are the stocks at this level at the last update, for Indian and US stocks, so a stock drops off when it moves back. '
+         'The record below keeps every stock the first time it crossed, even if it later came back.</p>')
     for k, ttl in (("rise", f"Stocks that moved {LOW_MOVE:g}% or more up from their intraday low"), ("fall", f"Stocks that plunged {LOW_MOVE:g}% or more from their intraday high")):
         es = [e for e in cur if e["kind"] == k]
-        h += f'<h2>{esc(ttl)}, today ({len(es)})</h2>' + mo_rows_html(es)
+        h += f'<h2>Recorded today: {esc(ttl[0].lower() + ttl[1:])} ({len(es)})</h2>' + mo_rows_html(es)
     # one line per finished day, for the study
     rows = ""
     for d in sorted(MO, reverse=True)[:60]:
@@ -3268,7 +3322,9 @@ def mv_day_low(a, D):
     se = jr_sess_end(a["g"], ts[-1])
     j = max((k for k in range(i, len(ts)) if ts[k] <= se), default=None)   # the 15-minute bar that holds the square-off moment
     sq = S["c"][j] if j is not None and ts[-1] >= se - 900 else None
-    return [lo, hi, ts[i], sq] if lo > 0 else None
+    op = S["o"][i] if S.get("o") and len(S["o"]) == len(ts) else None
+    pc = S["c"][i - 1] if i > 0 else None       # the last 15-minute close of the session before
+    return [lo, hi, ts[i], sq, op, pc] if lo > 0 else None
 
 
 def mv_refresh(a, markets, which, now):
@@ -3734,33 +3790,21 @@ def trend_html():
         sl = r.get("slug")
         nm = f'<a href="{url(sl + "-today/")}">{nm}</a>' if sl else nm
         return f'<li data-g="{esc(mv_g(r))}">{nm} <span class="mut">{esc(r["g"])}</span><span class="tp">{pct_html(r["chg"] if r.get("chg") is not None else r.get("ret1", 0))}</span>{extra}</li>'
-    lows = []
-    for r in ROWS["15m"].values():
-        d_ = r.get("dlo")
-        if d_ and r.get("price") and r["g"] == "India" and d_[0] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
-            up = (r["price"] / d_[0] - 1) * 100
-            if up >= LOW_MOVE:
-                lows.append((up, r, d_[0]))
-    lows.sort(key=lambda x: -x[0])
+    rise_, fall_ = mo_current(("India",), today_only=False)
+    lows = [(m, r, lo) for m, r, lo, hi, op, pc in rise_]
+    highs = [(m, r, hi) for m, r, lo, hi, op, pc in fall_]
     ll = "".join('<li>' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
                  f'<span class="tp up">+{up:.1f}%</span><div class="mut">Low {r["cur"]}{lo:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
-                 for up, r, lo in lows[:15])
-    highs = []
-    for r in ROWS["15m"].values():
-        d_ = r.get("dlo")
-        if d_ and r.get("price") and r["g"] == "India" and d_[1] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
-            dn = (d_[1] - r["price"]) / d_[1] * 100
-            if dn >= LOW_MOVE:
-                highs.append((dn, r, d_[1]))
-    highs.sort(key=lambda x: -x[0])
+                 for up, r, lo in lows[:5])
     hl = "".join('<li>' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
                  f'<span class="tp down">-{dn:.1f}%</span><div class="mut">High {r["cur"]}{hi:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
-                 for dn, r, hi in highs[:15])
+                 for dn, r, hi in highs[:5])
     tl = (f'<div class="tl"><h3>Top Indian Intraday stocks that have moved {LOW_MOVE:g}% up from lows today</h3><ul>{ll}'
-           f'<li class="mut none">No Indian stock is {LOW_MOVE:g}% above its low right now.</li></ul></div>'
+           f'<li class="mut none">No Indian stock is {LOW_MOVE:g}% above its low right now.</li></ul>'
+           f'<p class="mut"><a href="{url("journal/momentum/")}">Full list with price, open, high, low and previous close</a>{f" ({len(lows)} stocks)" if len(lows) > 5 else ""}</p></div>'
            f'<div class="tl"><h3>Top Indian Intraday stocks that have moved {LOW_MOVE:g}% down from highs today</h3><ul>{hl}'
            f'<li class="mut none">No Indian stock is {LOW_MOVE:g}% below its high right now.</li></ul>'
-           f'<p class="mut"><a href="{url("journal/momentum/")}">Momentum journal</a>: every Indian and US stock that crossed {LOW_MOVE:g}% is recorded.</p></div>')
+           f'<p class="mut"><a href="{url("journal/momentum/")}">Full list with price, open, high, low and previous close</a>{f" ({len(highs)} stocks)" if len(highs) > 5 else ""}</p></div>')
     out = (tl if in_hours_now(datetime.now(timezone.utc)) else '') + (
            '<h3>Trending now</h3><div class="tt"><button data-f="15m" class="on">15 min</button><button data-f="1h">1 hour</button></div>'
            '<div class="tc"><button data-g="all" class="on">All</button><button data-g="India">India</button><button data-g="FO">India F&amp;O</button>'
