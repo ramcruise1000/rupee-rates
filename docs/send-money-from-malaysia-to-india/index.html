@@ -60,12 +60,12 @@ var z=u.querySelector(".none");if(z)z.hidden=k>0})})}
 t.addEventListener("click",function(e){var x=e.target.closest("button");if(x){if(x.hasAttribute("data-f"))cur=x.getAttribute("data-f");else grp=x.getAttribute("data-g");ap();return}
 if(!e.target.closest("a"))t.classList.toggle("open")});
 ap();setInterval(function(){if(document.hidden)return;fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})},60000);
-if(!t.children.length)fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})})();</script><div class="lside"><aside class="gn" id="gn"></aside><script>(function(){var g=document.getElementById("gn"),b="/rupee-rates/",RAW="https://raw.githubusercontent.com/ramcruise1000/rupee-rates/main/data/gift_nifty.json";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+if(!t.children.length)fetch(b+"movers/trend.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(function(h){if(h){t.innerHTML=h;ap()}}).catch(function(){})})();</script><div class="lside"><aside class="gn" id="gn"></aside><script>(function(){var g=document.getElementById("gn"),b="/rupee-rates/",RAW="https://raw.githubusercontent.com/ramcruise1000/rupee-rates/main/data/gift_nifty.json";g.style.visibility="hidden";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
 function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\d+)"/.exec(h||"");return m?+m[1]:0}
 var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
-function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}}
+function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}g.style.visibility=""}
 function fin(){if(--pend<=0)flush()}
 function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="font-size:.75rem;margin:4px 0 0";g.insertAdjacentElement("afterend",dd);
