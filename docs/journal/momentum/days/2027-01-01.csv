@@ -1,2 +1,2 @@
 id,day_local,market,asset,type,triggered_ist,trigger_price,reference_low_or_high,move_at_trigger_pct,latest_price,change_since_trigger_pct,best_after_pct,worst_after_pct,day_range_pct,final_price,final_change_from_trigger_pct,finished
-M2027-01-01-7,2027-01-01,India,Eicher Motors,rise,2027-01-01 12:01,8827.5,8471.5,4.2,8865.0,0.42,0.82,0.0,5.2,,,no
+M2027-01-01-7,2027-01-01,India,Eicher Motors,rise,2027-01-01 12:01,8827.5,8471.5,4.2,8888.5,0.69,0.82,0.0,5.2,,,no
