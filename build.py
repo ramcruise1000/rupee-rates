@@ -4050,12 +4050,15 @@ def run_gift(now):
         px, src, raw = gn_fetch()
         if not d["hist"] or ts - d["hist"][-1][0] >= 240:
             d["hist"].append([ts, round(px, 2)])
+        if round(px, 2) != d.get("last"):
+            d["chg_t"] = ts            # when the price last changed (on a thin day it can stay the same for a while)
         d["last"], d["t"], d["src"], d["raw"] = round(px, 2), ts, src, raw
         d["err"] = ""
     except Exception as e:
         d["err"] = str(e)[:90]
         print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
     d["tries"] = list(GN_TRIES)
+    d["by"] = os.environ.get("GITHUB_WORKFLOW", "local")
     # the price at the Indian close: the last sample from 15:15 to 15:45 IST, or the first one up to 3 hours after
     t = now + IST
     day = t.date().isoformat()
@@ -4179,7 +4182,9 @@ def gift_inner(d, now):
     if d.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
     if d.get("chk"):
-        h += ('<p class="mut" style="font-size:.8rem">Last check ' + (datetime.fromtimestamp(d["chk"], timezone.utc) + IST).strftime("%H:%M") + " IST. "
+        hm = lambda x: (datetime.fromtimestamp(x, timezone.utc) + IST).strftime("%H:%M")
+        h += ('<p class="mut" style="font-size:.8rem">Checked ' + hm(d["chk"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
+              (f'. The price last changed at {hm(d["chg_t"])} IST (it stays the same when few trades happen)' if d.get("chg_t") else "") + ". "
               + esc(" | ".join(d.get("tries") or [])) + "</p>")
     ft = (d.get("raw") or {}).get("_ft")
     if ft:
