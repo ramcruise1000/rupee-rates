@@ -4,5 +4,5 @@ day_local,market,type,stocks,finished,avg_move_at_trigger_pct,avg_best_after_pct
 2026-12-31,India,rise,3,3,4.98,0.0,0.0,0.0,0
 2026-12-31,India,fall,1,1,4.45,0.0,0.0,0.0,0
 2026-12-31,US,fall,2,2,4.14,0.0,-1.97,-0.67,0
-2027-01-01,All,rise,1,0,4.2,0.78,0.0,,
-2027-01-01,India,rise,1,0,4.2,0.78,0.0,,
+2027-01-01,All,rise,1,0,4.2,0.82,0.0,,
+2027-01-01,India,rise,1,0,4.2,0.82,0.0,,
