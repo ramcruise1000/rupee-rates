@@ -3919,7 +3919,8 @@ def gn_tv(which="cont", market="global", tickers=None, allow_delayed=False):
     raise ValueError("no price in reply")
 
 
-GN_SRC = (("NSE", gn_nse), ("TradingView", gn_tv), ("TradingView (contract)", lambda: gn_tv("contracts", "india")))
+GN_SRC = (("TradingView", lambda: gn_tv(allow_delayed=True)), ("NSE", gn_nse), ("TradingView (contract)", lambda: gn_tv("contracts", "india")))
+GN_PREFER = "TradingView"    # NSEIX:NIFTY1! is the main GIFT Nifty source; the others are fallbacks
 
 
 def gn_feed_time(raw):
@@ -4009,7 +4010,7 @@ def gn_nf_spot():
 NF_SRC = (("NSE", gn_nf_nse), ("TradingView", lambda: gn_tv(tickers=["NSE:NIFTY1!"], allow_delayed=True)), ("Nifty 50 index", gn_nf_spot))
 
 
-def gn_fetch(srcs=None, tries=None):
+def gn_fetch(srcs=None, tries=None, prefer=None):
     """(price, source name, raw fields). Every source is asked; a price that is far from the Nifty spot is rejected,
     and the one with the newest feed time wins (NSE on a tie)."""
     errs, ok = [], []
@@ -4038,6 +4039,10 @@ def gn_fetch(srcs=None, tries=None):
     if not ok:
         raise ValueError("; ".join(errs))
     ok.sort(reverse=True)
+    pf = [o for o in ok if o[3] == prefer]
+    if pf and pf[0][0] >= ok[0][0] - 1800:      # the main source wins unless it is over 30 minutes older than another
+        ok.remove(pf[0])
+        ok.insert(0, pf[0])
     ft, _, px, name, raw = ok[0]
     raw["_alt"] = {n: round(p, 2) for _, _, p, n, _ in ok[1:]}
     return px, name, raw
@@ -4112,7 +4117,7 @@ def run_gift(now):
     ts = int(now.timestamp())
     d["chk"] = ts
     try:
-        px, src, raw = gn_fetch()
+        px, src, raw = gn_fetch(prefer=GN_PREFER)
         if not d["hist"] or ts - d["hist"][-1][0] >= 240:
             d["hist"].append([ts, round(px, 2)])
         if round(px, 2) != d.get("last"):
