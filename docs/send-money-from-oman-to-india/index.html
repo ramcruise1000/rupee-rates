@@ -68,7 +68,7 @@ var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
 function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}g.style.visibility=""}
 function fin(){if(--pend<=0)flush()}
 function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
-var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="font-size:.75rem;margin:4px 0 0";g.insertAdjacentElement("afterend",dd);
+var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="display:none";g.insertAdjacentElement("afterend",dd);
 function note(k,h,why){var m=/Checked (\d\d:\d\d)/.exec(h||"");dbg[k]=m?m[1]:(why||"none");dd.textContent="Latest check your browser can see (IST): site file "+(dbg.a||"...")+", live data "+(dbg.b||"...")+", GitHub "+(dbg.c||"...")}
 function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject(r.status)}).then(function(h){note("a",h);put(h);fin()}).catch(function(e){note("a","","failed "+e);fin()});
 fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("b",j.gift,j.gift?"":"no panel in it");put(j.gift);fin()}).catch(function(e){note("b","","failed "+e);fin()});
