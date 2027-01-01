@@ -3896,11 +3896,11 @@ def gn_tv_tickers(which):
     return out
 
 
-def gn_tv(which="cont", market="global"):
+def gn_tv(which="cont", market="global", tickers=None):
     """TradingView's public scanner for the GIFT Nifty futures (an unofficial endpoint; may be refused or delayed)."""
     if FIX:
         raise ValueError("not in test mode")
-    body = json.dumps({"symbols": {"tickers": gn_tv_tickers(which), "query": {"types": []}}, "columns": ["close", "change", "update_mode"]}).encode()
+    body = json.dumps({"symbols": {"tickers": tickers or gn_tv_tickers(which), "query": {"types": []}}, "columns": ["close", "change", "update_mode"]}).encode()
     req = urllib.request.Request(f"https://scanner.tradingview.com/{market}/scan", data=body, headers={
         "Content-Type": "application/json", "User-Agent": FO_UA.get("User-Agent", "Mozilla/5.0"), "Origin": "https://www.tradingview.com"})
     with urllib.request.urlopen(req, timeout=25) as r:
@@ -3943,30 +3943,56 @@ def gn_nifty_spot():
 
 
 GN_TRIES = []
+NF_TRIES = []
 
 
-def gn_fetch():
+def gn_nf_nse():
+    """NSE's own near-month Nifty futures quote."""
+    if FIX:
+        raise ValueError("not in test mode")
+    j = nse_get(nse_open(), "/api/quote-derivative?symbol=NIFTY")
+    best = None
+    for it in j.get("stocks") or []:
+        m = it.get("metadata") or {}
+        if m.get("instrumentType") == "Index Futures" and gn_num(m.get("lastPrice")):
+            try:
+                ex = datetime.strptime(m["expiryDate"], "%d-%b-%Y")
+            except (KeyError, ValueError):
+                continue
+            if best is None or ex < best[0]:
+                best = (ex, m)
+    if not best:
+        raise ValueError("no Nifty futures in reply")
+    m = best[1]
+    return gn_num(m["lastPrice"]), {"prevClose": gn_num(m.get("prevClose")), "expiry": m.get("expiryDate"), "change": m.get("change"), "pChange": m.get("pChange")}
+
+
+NF_SRC = (("NSE", gn_nf_nse), ("TradingView", lambda: gn_tv(tickers=["NSE:NIFTY1!"])))
+
+
+def gn_fetch(srcs=None, tries=None):
     """(price, source name, raw fields). Every source is asked; a price that is far from the Nifty spot is rejected,
     and the one with the newest feed time wins (NSE on a tie)."""
     errs, ok = [], []
-    GN_TRIES.clear()
+    T = GN_TRIES if tries is None else tries
+    T.clear()
     now = int(time.time())
     spot = gn_nifty_spot()
-    for name, fn in GN_SRC:
+    for name, fn in (srcs or GN_SRC):
         try:
             px, raw = fn()
         except Exception as e:
             errs.append(f"{name}: {str(e)[:40]}")
-            GN_TRIES.append(f"{name}: {str(e)[:40]}")
+            T.append(f"{name}: {str(e)[:40]}")
             continue
         if spot and abs(px / spot - 1) > 0.03:
             errs.append(f"{name}: {px:,.0f} is far from Nifty {spot:,.0f}, rejected")
-            GN_TRIES.append(f"{name}: {px:,.0f} rejected (far from Nifty)")
+            T.append(f"{name}: {px:,.0f} rejected (far from Nifty)")
             continue
-        ft = gn_feed_time(raw) if name == "NSE" else None
+        ft = gn_feed_time(raw) if name == "NSE" and "timestmp" in raw else None
         raw = dict(raw)
         raw["_ft"] = ft or now
-        GN_TRIES.append(f"{name}: ok {px:,.2f}" + (f" (as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime('%H:%M')})" if ft else ""))
+        T.append(f"{name}: ok {px:,.2f}" + (f" (as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime('%H:%M')})" if ft else ""))
         ok.append((raw["_ft"], -len(ok), px, name, raw))
         if FIX:
             break
@@ -4058,6 +4084,22 @@ def run_gift(now):
         d["err"] = str(e)[:90]
         print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
     d["tries"] = list(GN_TRIES)
+    if gn_hours(now):
+        try:
+            npx, nsrc, nraw = gn_fetch(NF_SRC, NF_TRIES)
+            nf = d.setdefault("nf", {"hist": []})
+            if not nf["hist"] or ts - nf["hist"][-1][0] >= 240:
+                nf["hist"].append([ts, round(npx, 2)])
+            nf["hist"] = [x for x in nf["hist"] if x[0] >= ts - 60 * 86400][-6000:]
+            if round(npx, 2) != nf.get("last"):
+                nf["chg_t"] = ts
+            prev = nraw.get("prevClose") or (npx / (1 + float(nraw["change_pct"]) / 100) if nraw.get("change_pct") not in (None, "") else None)
+            nf.update(last=round(npx, 2), t=ts, src=nsrc, prev=prev, ft=nraw.get("_ft") or ts, tries=list(NF_TRIES), err="")
+        except Exception as e:
+            if d.get("nf"):
+                d["nf"]["err"] = str(e)[:90]
+                d["nf"]["tries"] = list(NF_TRIES)
+            print("[nifty futures] unavailable:", str(e)[:90], file=sys.stderr)
     d["by"] = os.environ.get("GITHUB_WORKFLOW", "local")
     # the price at the Indian close: the last sample from 15:15 to 15:45 IST, or the first one up to 3 hours after
     t = now + IST
@@ -4124,7 +4166,36 @@ def run_gift_only():
         run_live()
 
 
+def nf_inner(d, now):
+    """During Indian market hours the panel shows the near-month Nifty futures; GIFT Nifty takes over after the close."""
+    nf = d["nf"]
+    last, prev = nf["last"], nf.get("prev")
+    hm = lambda x: (datetime.fromtimestamp(x, timezone.utc) + IST).strftime("%H:%M")
+    h = f'<h3>Nifty futures <span class="gp">{last:,.2f}</span></h3><p class="gbn">{last:,.2f}</p>'
+    if prev:
+        diff = last - prev
+        h += f'<p class="{"up" if diff > 0 else "down" if diff < 0 else ""}">Change: {diff:+,.2f} ({diff / prev * 100:+.2f}%) from the previous close {prev:,.2f}</p>'
+    h += (f'<p class="mut">Near-month contract, live during the Indian market (9:15 am to 3:45 pm IST). Updated {hm(nf["t"])} IST. Source: {esc(nf.get("src", ""))}.</p>')
+    if nf.get("err"):
+        h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every few minutes.</p>'
+    h += ('<p class="mut" style="font-size:.8rem">Checked ' + hm(d.get("chk") or nf["t"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
+          (f'. The price last changed at {hm(nf["chg_t"])} IST' if nf.get("chg_t") else "") + ". " + esc(" | ".join(nf.get("tries") or [])) + "</p>")
+    ft = nf.get("ft") or nf["t"]
+    h += f'<p class="mut" data-ft="{int(ft)}">Price as of {hm(ft)} IST.</p><p class="down gstale" data-ft="{int(ft)}" hidden></p>'
+    if d.get("last"):
+        g_ = d["last"]
+        h += f'<p class="mut">GIFT Nifty now: {g_:,.2f} (as of {hm((d.get("raw") or {}).get("_ft") or d.get("t") or 0)} IST). It takes over this panel after 3:45 pm IST.</p>'
+    m = gn_moods(nf.get("hist") or [], last, prev)
+    rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f" <span class=mut>({esc(m[tf][2])})</span>" if m[tf][2] else ""}</td></tr>'
+                    if m[tf][0] is not None else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
+    return h + (f'<h4>Nifty futures mood</h4><table class="gm"><tbody>{rows}</tbody></table>'
+                '<p class="mut">Our own 0 to 100 estimate, built from this price on shorter windows because history is saved only from when this panel started. Not advice.</p>')
+
+
 def gift_inner(d, now):
+    nf = d.get("nf") or {}
+    if gn_hours(now) and nf.get("last") and int(now.timestamp()) - (nf.get("t") or 0) < 1800:
+        return nf_inner(d, now)
     last = d.get("last")
     if not last:
         return ('<h3>GIFT Nifty futures</h3><p class="mut">Price not available yet.' + (f' ({esc(d["err"])})' if d.get("err") else "") +
@@ -4190,8 +4261,7 @@ def gift_inner(d, now):
     if ft:
         fa = int(now.timestamp()) - int(ft)
         h += f'<p class="mut" data-ft="{int(ft)}">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
-        if infl:
-            h += f'<p class="down gstale" data-ft="{int(ft)}" hidden></p>'
+        h += f'<p class="down gstale" data-ft="{int(ft)}" data-lim="{20 if infl else 60}" hidden></p>'
     m = gn_moods(d["hist"], last, close)
     rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f' <span class="mut">({esc(m[tf][2])})</span>' if m[tf][2] else ''}</td></tr>' if m[tf][0] is not None
                     else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
@@ -4209,13 +4279,15 @@ def gift_html():
 
 def gift_js():
     return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>20){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
+function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
 function put(h){if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
-function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(put).catch(function(){});
-fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():{}}).then(function(j){put(j.gift)}).catch(function(){});
-if(RAW)fetch(RAW+"?v="+Date.now()).then(function(r){return r.ok?r.json():{}}).then(function(j){put(j.html)}).catch(function(){})}
+var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="font-size:.75rem;margin:4px 0 0";g.insertAdjacentElement("afterend",dd);
+function note(k,h,why){var m=/Checked (\\d\\d:\\d\\d)/.exec(h||"");dbg[k]=m?m[1]:(why||"none");dd.textContent="Latest check your browser can see (IST): site file "+(dbg.a||"...")+", live data "+(dbg.b||"...")+", GitHub "+(dbg.c||"...")}
+function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject(r.status)}).then(function(h){note("a",h);put(h)}).catch(function(e){note("a","","failed "+e)});
+fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("b",j.gift,j.gift?"":"no panel in it");put(j.gift)}).catch(function(e){note("b","","failed "+e)});
+if(RAW)fetch(RAW+"?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("c",j.html,j.html?"":"no panel in it");put(j.html)}).catch(function(e){note("c","","failed "+e)});else note("c","","off")}
 function dl(){if(document.hidden)return;var x=g.querySelector(".gb");if(!x)return;var old=+x.textContent.replace(/,/g,"");
 fetch("https://scanner.tradingview.com/global/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:{tickers:["NSEIX:NIFTY1!"],query:{types:[]}},columns:["close","update_mode"]})})
 .then(function(r){return r.json()}).then(function(j){var w=j.data&&j.data[0]&&j.data[0].d;if(!w||!w[0]||/delayed/.test(w[1]||""))return;var v=+w[0];if(!(v>1000)||Math.abs(v/old-1)>0.03)return;
@@ -4225,7 +4297,7 @@ n.textContent="Live price read from TradingView in your browser at "+new Date().
 setInterval(dl,30000);setTimeout(dl,1500);
 setInterval(function(){if(!document.hidden)pull()},45000);
 setTimeout(st,300);
-if(!g.children.length)pull()})();</script>""".replace("__B__", url("")).replace("__RAW__", gift_raw_url())
+setTimeout(pull,1200)})();</script>""".replace("__B__", url("")).replace("__RAW__", gift_raw_url())
 
 
 def gift_raw_url():
