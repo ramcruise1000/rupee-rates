@@ -15,6 +15,7 @@ Offline test:  python tests/make_fixtures.py && REMIT_FIXTURE_DIR=tests/fixtures
 """
 import html
 from zoneinfo import ZoneInfo
+import re
 import json
 import os
 import shutil
@@ -4072,9 +4073,12 @@ def run_gift(now):
     d["closes"] = dict(sorted(d["closes"].items())[-60:])
     d["close_t"] = {k: v for k, v in d.get("close_t", {}).items() if k in d["closes"]}
     os.makedirs(DATA, exist_ok=True)
+    d["html"] = None
+    panel = gift_inner(d, now)
+    d["html"] = panel          # the finished panel is saved in the data file too: pages can read it straight from GitHub, without waiting for the site to be published
     with open(GN_PATH, "w", encoding="utf-8") as fh:
         json.dump(d, fh, separators=(",", ":"))
-    write("movers/gift.html", gift_inner(d, now))
+    write("movers/gift.html", panel)
     gift_sync_live()
 
 
@@ -4199,16 +4203,30 @@ def gift_html():
 
 
 def gift_js():
-    return """<script>(function(){var g=document.getElementById("gn"),b="__B__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+    return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
 function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>20){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
 function put(h){if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():""}).then(put).catch(function(){});
-fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():{}}).then(function(j){put(j.gift)}).catch(function(){})}
+fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():{}}).then(function(j){put(j.gift)}).catch(function(){});
+if(RAW)fetch(RAW+"?v="+Date.now()).then(function(r){return r.ok?r.json():{}}).then(function(j){put(j.html)}).catch(function(){})}
+function dl(){if(document.hidden)return;var x=g.querySelector(".gb");if(!x)return;var old=+x.textContent.replace(/,/g,"");
+fetch("https://scanner.tradingview.com/global/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:{tickers:["NSEIX:NIFTY1!"],query:{types:[]}},columns:["close","update_mode"]})})
+.then(function(r){return r.json()}).then(function(j){var w=j.data&&j.data[0]&&j.data[0].d;if(!w||!w[0]||/delayed/.test(w[1]||""))return;var v=+w[0];if(!(v>1000)||Math.abs(v/old-1)>0.03)return;
+x.textContent=v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});var h=g.querySelector("h3 .gp");if(h)h.textContent=x.textContent;
+var n=g.querySelector(".gv");if(!n){n=document.createElement("p");n.className="mut gv";x.insertAdjacentElement("afterend",n)}
+n.textContent="Live price read from TradingView in your browser at "+new Date().toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit"})+" IST."}).catch(function(){})}
+setInterval(dl,30000);setTimeout(dl,1500);
 setInterval(function(){if(!document.hidden)pull()},45000);
 setTimeout(st,300);
-if(!g.children.length)pull()})();</script>""".replace("__B__", url(""))
+if(!g.children.length)pull()})();</script>""".replace("__B__", url("")).replace("__RAW__", gift_raw_url())
+
+
+def gift_raw_url():
+    """GitHub serves repository files straight away (no site publish needed), so the panel can read the newest saved price from there."""
+    m = re.match(r"https?://([^./]+)\.github\.io/([^/]+)", BASE_URL)
+    return f"https://raw.githubusercontent.com/{m.group(1)}/{m.group(2)}/main/data/gift_nifty.json" if m else ""
 
 
 def sf_html():
