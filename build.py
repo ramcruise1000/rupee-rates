@@ -4409,12 +4409,12 @@ def gift_html():
 
 
 def gift_js():
-    return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+    return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.style.visibility="hidden";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
 function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
 var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
-function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}}
+function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}g.style.visibility=""}
 function fin(){if(--pend<=0)flush()}
 function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="font-size:.75rem;margin:4px 0 0";g.insertAdjacentElement("afterend",dd);
