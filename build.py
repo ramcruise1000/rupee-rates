@@ -2449,7 +2449,7 @@ def lrn_observe(g, f, S):
     return [lrn_flags(c, r, i, d) if d else 0, round(sig * 1e4)]
 
 
-def lrn_eval(x, bars, filt=False):
+def lrn_eval(x, bars, filt=False, early=False):
     """Judge one pattern variant from its replay: winning, failing or unproven. A winner needs a clear average gain in normal-swing units
     (a strict test, stricter for refinements because many are tried) and must also be positive in the older AND the newest part of the window."""
     n_o, w_o, s_o, n_n, w_n, s_n, ss = x
@@ -2464,7 +2464,14 @@ def lrn_eval(x, bars, filt=False):
     thin = bars < 40   # daily, weekly and four-hour windows hold only a handful of bars, mostly one market move, so they must clear a higher bar
     need_t = (3.6 if filt else 3.2) if thin else (2.8 if filt else 2.3)
     st = "win" if (mo > 0 and mn_ > 0 and t >= need_t and win >= (0.6 if thin else 0.55) and (n_n >= 20 or not thin)) else ("fail" if ((m < 0 and t <= -1.0) or (mo < 0 and mn_ < 0)) else "open")
+    if st == "open" and early and mo > 0 and mn_ > 0 and t >= (2.0 if filt else 1.6) and win >= 0.55:
+        st = "early"     # weaker test, used for the 1 hour frame only, where a session gives few bars and the strict test is rarely met
     return {"st": st, "n": n, "win": win, "m": m, "mo": mo, "mn": mn_, "t": t}
+
+
+def lrn_sig_label(r):
+    """Pattern name for a signal; signals that passed only the weaker hourly test say so."""
+    return ("Early evidence (weaker test): " if (r.get("sig_e") or {}).get("st") == "early" else "") + lrn_label(r["sig_key"])
 
 
 def lrn_label(key):
@@ -2509,8 +2516,8 @@ def lrn_signals(f):
             x = rec["var"].get(key)
             if not x:
                 continue
-            e = lrn_eval(x, rec.get("bars", 10), filt)
-            if e["st"] != "win":
+            e = lrn_eval(x, rec.get("bars", 10), filt, early=(f == "1h"))
+            if e["st"] not in ("win", "early"):
                 continue
             ld = LEDGER["done"].get(f"{f}|{r['g']}|{key}")
             if ld and ld[0] >= 8 and (ld[2] / ld[0] < 0 or ld[1] / ld[0] < 0.4):
@@ -2636,6 +2643,8 @@ def jr_update(frames, now):
             R = e["d"] * (px - e["px"]) / e["risk"]
             e["mfe"], e["mae"] = round(max(e["mfe"], R), 2), round(min(e["mae"], R), 2)
             el = (t - e["t0"]) / bar
+            if el < LRN_H and (ts_now - e["t0"]) / bar >= LRN_H + 1:
+                el = LRN_H      # the price feed is behind, but the horizon (plus one bar of grace) has passed on the clock: close it at the last known price
             eod = e["g"] in JR_SESS and e["f"] in JR_INTRA
             sess_end = jr_sess_end(e["g"], e["t0"]) if eod else 0
             eod = eod and ts_now >= sess_end
@@ -2667,7 +2676,7 @@ def jr_update(frames, now):
             continue
         for r in lrn_signals(f):
             e = r["sig_e"]
-            new.append((f, r, "pattern", r["sig_dir"], lrn_label(r["sig_key"]),
+            new.append((f, r, "pattern", r["sig_dir"], lrn_sig_label(r),
                         f'Across {r["g"]} assets this pattern was followed by a move {"up" if r["sig_dir"] > 0 else "down"} in {round(e["win"] * 100)}% of {e["n"]} recent '
                         f'cases over {LRN_H} bars (average {e["m"]:+.2f} normal swings), in both the older and the newest part of the recent window.'))
         for r, rule in mv_precursors(f):
@@ -2740,7 +2749,7 @@ def jr_trades(es, FL, running=False):
                      ("" if e["px1"] is None else f'<div class="mut">out {esc(jr_price(e, e["px1"]))}</div>'))
         why = e.get("why") or f'Pattern: {e["pat"]}.'
         rows += (f'<tr data-g="{esc(e["g"])}"><td>{esc(t0.strftime("%d %b %H:%M"))} IST<div class="mut">{esc(FL[e["f"]])}</div></td>'
-                 f'<td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut"><b>{"Winning pattern" if e["src"] == "pattern" else "Big-move study"}:</b> {esc(e["pat"])}</div>'
+                 f'<td>{esc(e["name"])}<span class="bdg">{esc(e["g"])}</span><div class="mut"><b>{"Big-move study" if e["src"] != "pattern" else "Pattern" if e["pat"].startswith("Early") else "Winning pattern"}:</b> {esc(e["pat"])}</div>'
                  f'<div class="mut">{esc(why)}</div></td>'
                  f'<td><b>{"Buy" if e["d"] > 0 else "Sell"}</b><div class="mut">Entry {esc(jr_price(e, e["px"]))}<br>Stop {esc(jr_price(e, e["stop"]))}<br>Target {esc(jr_price(e, e["tgt"]))}</div></td>'
                  f'<td>{state}</td></tr>')
@@ -3201,7 +3210,7 @@ def mv_sig_row(r):
     e, up, ld = r["sig_e"], r["sig_dir"] > 0, r.get("sig_ld")
     live = f' Live record: {ld[1]} of {ld[0]} signals worked.' if ld and ld[0] else " Live record: none scored yet."
     return (f'<tr data-g="{esc(mv_g(r))}"><td>{mv_name(r)}<div class="mut">{mv_price(r)}</div>{mv_study(r)}</td>'
-            f'<td>{esc(lrn_label(r["sig_key"]))}<div class="mut">Across {esc(r["g"])} assets this pattern was followed by a move '
+            f'<td>{esc(lrn_sig_label(r))}<div class="mut">Across {esc(r["g"])} assets this pattern was followed by a move '
             f'{"up" if up else "down"} in {round(e["win"] * 100)}% of {e["n"]} recent cases.{live}</div></td>'
             f'<td class="n">{pct_html(r["ret1"])}</td></tr>')
 
@@ -3479,6 +3488,22 @@ def run_live_movers(now):
     for a in mv_assets(markets):
         if mv_is_open(a, now) and mv_refresh(a, markets, "intra", now):
             got += 1
+    try:
+        # signals that are still open must have a fresh price: retry the assets whose bars could not be fetched
+        jr_load(3)
+        need = {e["key"] for lst in JR.values() for e in lst if e["st"] == "open"}
+        for a in mv_assets(markets):
+            if a["key"] not in need or not mv_is_open(a, now):
+                continue
+            for _ in range(2):
+                r_ = (ROWS.get("15m") or {}).get(a["key"]) or {}
+                if r_.get("t") and now.timestamp() - r_["t"] < 1500:
+                    break
+                time.sleep(3)
+                if mv_refresh(a, markets, "intra", now):
+                    got += 1
+    except Exception as e_:
+        print("[movers] retry of open signals failed:", e_, file=sys.stderr)
     if got:
         MV["intra"] = mv_stamp(now)
         mv_save(("intra",))
@@ -3814,7 +3839,7 @@ def trend_html():
         fg, fl = mv_fallback(f, mom)
         gain = ([r for r in mom if r["chg"] > 0] + fg)[:40]
         loss = ([r for r in mom if r["chg"] < 0] + fl)[:40]
-        watch = [(r, r["sig_dir"], lrn_label(r["sig_key"])) for r in lrn_signals(f)[:30]]
+        watch = [(r, r["sig_dir"], lrn_sig_label(r)) for r in lrn_signals(f)[:30]]
         seen = {r["key"] for r, _, _ in watch}
         for r, rule in mv_precursors(f):
             if rule.get("lean") and r["key"] not in seen and len(watch) < 40:
