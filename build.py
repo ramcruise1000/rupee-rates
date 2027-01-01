@@ -4094,8 +4094,10 @@ def run_gift(now):
             if round(npx, 2) != nf.get("last"):
                 nf["chg_t"] = ts
             prev = nraw.get("prevClose") or (npx / (1 + float(nraw["change_pct"]) / 100) if nraw.get("change_pct") not in (None, "") else None)
+            d["nf_err"] = ""
             nf.update(last=round(npx, 2), t=ts, src=nsrc, prev=prev, ft=nraw.get("_ft") or ts, tries=list(NF_TRIES), err="")
         except Exception as e:
+            d["nf_err"] = str(e)[:120] + " | " + " | ".join(NF_TRIES)
             if d.get("nf"):
                 d["nf"]["err"] = str(e)[:90]
                 d["nf"]["tries"] = list(NF_TRIES)
@@ -4250,6 +4252,8 @@ def gift_inner(d, now):
     else:
         h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:45 pm IST.</p>'
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
+    if infl and d.get("nf_err"):
+        h += f'<p class="mut">Nifty futures could not be read just now, so GIFT Nifty is shown instead ({esc(d["nf_err"])}).</p>'
     if d.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
     if d.get("chk"):
