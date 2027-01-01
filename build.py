@@ -4243,7 +4243,7 @@ def nf_inner(d, now):
     h += gn_spot_line()
     if d.get("last"):
         g_ = d["last"]
-        h += f'<p class="mut">GIFT Nifty now: {g_:,.2f} (as of {hm((d.get("raw") or {}).get("_ft") or d.get("t") or 0)} IST). It takes over this panel after 3:45 pm IST.</p>'
+        h += f'<p class="mut">GIFT Nifty now: {g_:,.2f} (as of {hm((d.get("raw") or {}).get("_ft") or d.get("t") or 0)} IST).</p>'
     m = gn_moods(nf.get("hist") or [], last, prev)
     rows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f" <span class=mut>({esc(m[tf][2])})</span>" if m[tf][2] else ""}</td></tr>'
                     if m[tf][0] is not None else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
@@ -4344,12 +4344,15 @@ def gift_js():
 function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
-function put(h){if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
+var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
+function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}}
+function fin(){if(--pend<=0)flush()}
+function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="font-size:.75rem;margin:4px 0 0";g.insertAdjacentElement("afterend",dd);
 function note(k,h,why){var m=/Checked (\\d\\d:\\d\\d)/.exec(h||"");dbg[k]=m?m[1]:(why||"none");dd.textContent="Latest check your browser can see (IST): site file "+(dbg.a||"...")+", live data "+(dbg.b||"...")+", GitHub "+(dbg.c||"...")}
-function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject(r.status)}).then(function(h){note("a",h);put(h)}).catch(function(e){note("a","","failed "+e)});
-fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("b",j.gift,j.gift?"":"no panel in it");put(j.gift)}).catch(function(e){note("b","","failed "+e)});
-if(RAW)fetch(RAW+"?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("c",j.html,j.html?"":"no panel in it");put(j.html)}).catch(function(e){note("c","","failed "+e)});else note("c","","off")}
+function pull(){fetch(b+"movers/gift.html?v="+Date.now()).then(function(r){return r.ok?r.text():Promise.reject(r.status)}).then(function(h){note("a",h);put(h);fin()}).catch(function(e){note("a","","failed "+e);fin()});
+fetch(b+"live.json?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("b",j.gift,j.gift?"":"no panel in it");put(j.gift);fin()}).catch(function(e){note("b","","failed "+e);fin()});
+if(RAW)fetch(RAW+"?v="+Date.now()).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(j){note("c",j.html,j.html?"":"no panel in it");put(j.html);fin()}).catch(function(e){note("c","","failed "+e);fin()});else note("c","","off")}
 function dl(){if(document.hidden)return;var x=g.querySelector(".gb");if(!x)return;var old=+x.textContent.replace(/,/g,"");
 fetch("https://scanner.tradingview.com/global/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:{tickers:["NSEIX:NIFTY1!"],query:{types:[]}},columns:["close","update_mode"]})})
 .then(function(r){return r.json()}).then(function(j){var w=j.data&&j.data[0]&&j.data[0].d;if(!w||!w[0]||/delayed/.test(w[1]||""))return;var v=+w[0];if(!(v>1000)||Math.abs(v/old-1)>0.03)return;
