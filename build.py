@@ -4287,8 +4287,16 @@ def gn_spot_line():
         lj = json.load(open(os.path.join(OUT, "live.json"), encoding="utf-8"))
         q = lj["idx"]["nifty-50"]
         t_ = (lj.get("ts") or {}).get("idx") or 0
-        return (f'<p class="mut">Nifty 50 index (for comparison): {q["last"]:,.2f} ({q.get("pct", 0):+.2f}%)'
-                f'{" as of " + (datetime.fromtimestamp(t_, timezone.utc) + IST).strftime("%d %b %H:%M") + " IST" if t_ else ""}.</p>')
+        lt = datetime.fromtimestamp(t_, timezone.utc) + IST if t_ else None
+        if lt and gn_hours(datetime.now(timezone.utc)):
+            when = " as of " + lt.strftime("%H:%M") + " IST"
+        elif lt:
+            while lt.weekday() > 4:
+                lt -= timedelta(days=1)          # weekend: the last trading day
+            when = " as of market close, " + lt.strftime("%d %b")
+        else:
+            when = ""
+        return f'<p class="mut">Nifty 50 index (for comparison): {q["last"]:,.2f} ({q.get("pct", 0):+.2f}%){when}.</p>'
     except Exception:
         return ""
 
@@ -4305,7 +4313,7 @@ def nf_inner(d, now):
     h += (f'<p class="mut">Near-month contract, live during the Indian market (9:15 am to 3:45 pm IST). Updated {hm(nf["t"])} IST. Source: {esc(nf.get("src", ""))}{esc(" (" + nf["note"] + ")") if nf.get("note") else ""}.</p>')
     if nf.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every few minutes.</p>'
-    h += ('<p class="mut" style="font-size:.8rem">Checked ' + hm(d.get("chk") or nf["t"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
+    h += ('<p class="mut" style="font-size:.8rem" hidden>Checked ' + hm(d.get("chk") or nf["t"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
           (f'. The price last changed at {hm(nf["chg_t"])} IST' if nf.get("chg_t") else "") + ". " + esc(" | ".join(nf.get("tries") or [])) + "</p>")
     ft = nf.get("ft") or nf["t"]
     h += f'<p class="mut" data-ft="{int(ft)}">Price as of {hm(ft)} IST.</p><p class="down gstale" data-ft="{int(ft)}" hidden></p>'
@@ -4374,10 +4382,9 @@ def gift_inner(d, now):
             else:
                 bd, bc, bt = "Red", "down", "Indicates a gap-down (red) open for Nifty"
             h += (f'<p class="{bc}" style="font-weight:700;font-size:1.05em;margin:.4em 0 .1em">{"▲" if bc == "up" else "▼" if bc == "down" else "●"} {bt}</p>'
-                  '<p class="mut">Based on GIFT Nifty now versus its 3:45 pm IST close. It is an early hint, not a guarantee; the real open can differ.</p>')
+                  '')
     else:
         h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:45 pm IST.</p>'
-    h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
     h += gn_spot_line()
     if infl and d.get("nf_err"):
         h += f'<p class="mut">Nifty futures could not be read just now, so GIFT Nifty is shown instead ({esc(d["nf_err"])}).</p>'
@@ -4385,7 +4392,7 @@ def gift_inner(d, now):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every 3 minutes.</p>'
     if d.get("chk"):
         hm = lambda x: (datetime.fromtimestamp(x, timezone.utc) + IST).strftime("%H:%M")
-        h += ('<p class="mut" style="font-size:.8rem">Checked ' + hm(d["chk"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
+        h += ('<p class="mut" style="font-size:.8rem" hidden>Checked ' + hm(d["chk"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
               (f'. The price last changed at {hm(d["chg_t"])} IST (it stays the same when few trades happen)' if d.get("chg_t") else "") + ". "
               + esc(" | ".join(d.get("tries") or [])) + "</p>")
     ft = (d.get("raw") or {}).get("_ft")
