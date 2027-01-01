@@ -3896,7 +3896,7 @@ def gn_tv_tickers(which):
     return out
 
 
-def gn_tv(which="cont", market="global", tickers=None):
+def gn_tv(which="cont", market="global", tickers=None, allow_delayed=False):
     """TradingView's public scanner for the GIFT Nifty futures (an unofficial endpoint; may be refused or delayed)."""
     if FIX:
         raise ValueError("not in test mode")
@@ -3909,9 +3909,13 @@ def gn_tv(which="cont", market="global", tickers=None):
         px = gn_num(row["d"][0])
         if px:
             mode = str(row["d"][2] or "")
+            raw = {"change_pct": row["d"][1], "update_mode": mode, "ticker": row.get("s")}
             if "delayed" in mode:
-                raise ValueError("delayed data (" + mode + ")")
-            return px, {"change_pct": row["d"][1], "update_mode": mode, "ticker": row.get("s")}
+                if not allow_delayed:
+                    raise ValueError("delayed data (" + mode + ")")
+                raw["_lag"] = 900 if mode.endswith("900") else 1200     # the public feed is 15 minutes behind
+                raw["note"] = "15 minutes delayed"
+            return px, raw
     raise ValueError("no price in reply")
 
 
@@ -3946,28 +3950,63 @@ GN_TRIES = []
 NF_TRIES = []
 
 
+def gn_nf_pick(j):
+    """Near-month Nifty index future from either shape of NSE reply."""
+    items = []
+    for it in (j.get("stocks") or []):
+        m = dict(it.get("metadata") or {})
+        if m.get("instrumentType") in ("Index Futures", "FUTIDX"):
+            m.setdefault("underlying", "NIFTY")
+            items.append(m)
+    for it in (j.get("data") or []):
+        if str(it.get("instrumentType") or it.get("instrument") or "") in ("FUTIDX", "Index Futures"):
+            items.append(it)
+    best = None
+    for m in items:
+        if str(m.get("underlying") or m.get("symbol") or "").upper() != "NIFTY" or not gn_num(m.get("lastPrice")):
+            continue
+        try:
+            ex = datetime.strptime(str(m.get("expiryDate")), "%d-%b-%Y")
+        except ValueError:
+            continue
+        if ex.date() < (datetime.now(timezone.utc) + IST).date() and not FIX:
+            continue                                   # an expired contract
+        if best is None or ex < best[0]:
+            best = (ex, m)
+    if not best:
+        raise ValueError("no Nifty futures in the reply")
+    m = best[1]
+    return gn_num(m["lastPrice"]), {"prevClose": gn_num(m.get("prevClose") or m.get("closePrice")), "expiry": m.get("expiryDate"), "change": m.get("change"), "pChange": m.get("pChange")}
+
+
 def gn_nf_nse():
-    """NSE's own near-month Nifty futures quote."""
+    """NSE's own near-month Nifty futures quote (two different NSE endpoints are tried)."""
     if FIX:
         raise ValueError("not in test mode")
-    j = nse_get(nse_open(), "/api/quote-derivative?symbol=NIFTY")
-    best = None
-    for it in j.get("stocks") or []:
-        m = it.get("metadata") or {}
-        if m.get("instrumentType") == "Index Futures" and gn_num(m.get("lastPrice")):
-            try:
-                ex = datetime.strptime(m["expiryDate"], "%d-%b-%Y")
-            except (KeyError, ValueError):
-                continue
-            if best is None or ex < best[0]:
-                best = (ex, m)
-    if not best:
-        raise ValueError("no Nifty futures in reply")
-    m = best[1]
-    return gn_num(m["lastPrice"]), {"prevClose": gn_num(m.get("prevClose")), "expiry": m.get("expiryDate"), "change": m.get("change"), "pChange": m.get("pChange")}
+    op = nse_open()
+    errs = []
+    for path in ("/api/quote-derivative?symbol=NIFTY", "/api/liveEquity-derivatives?index=nse50_fut"):
+        try:
+            return gn_nf_pick(nse_get(op, path))
+        except Exception as e:
+            errs.append(str(e)[:40])
+    raise ValueError("; ".join(errs))
 
 
-NF_SRC = (("NSE", gn_nf_nse), ("TradingView", lambda: gn_tv(tickers=["NSE:NIFTY1!"])))
+def gn_nf_spot():
+    """Last resort: the Nifty 50 index itself (not the future), from the live prices file."""
+    try:
+        lj = json.load(open(os.path.join(OUT, "live.json"), encoding="utf-8"))
+        q = lj["idx"]["nifty-50"]
+        t_ = (lj.get("ts") or {}).get("idx") or 0
+    except Exception:
+        raise ValueError("no Nifty 50 price saved")
+    if not q.get("last") or int(time.time()) - t_ > 1800:
+        raise ValueError("Nifty 50 price is old")
+    return float(q["last"]), {"prevClose": float(q["last"]) - float(q.get("chg") or 0), "_lag": int(time.time()) - t_, "note": "Nifty 50 index, not the future"}
+
+
+NF_SRC = (("NSE", gn_nf_nse), ("TradingView", lambda: gn_tv(tickers=["NSE:NIFTY1!"], allow_delayed=True)), ("Nifty 50 index", gn_nf_spot))
 
 
 def gn_fetch(srcs=None, tries=None):
@@ -3991,7 +4030,7 @@ def gn_fetch(srcs=None, tries=None):
             continue
         ft = gn_feed_time(raw) if name == "NSE" and "timestmp" in raw else None
         raw = dict(raw)
-        raw["_ft"] = ft or now
+        raw["_ft"] = ft or now - int(raw.get("_lag") or 0)
         T.append(f"{name}: ok {px:,.2f}" + (f" (as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime('%H:%M')})" if ft else ""))
         ok.append((raw["_ft"], -len(ok), px, name, raw))
         if FIX:
@@ -4095,7 +4134,7 @@ def run_gift(now):
                 nf["chg_t"] = ts
             prev = nraw.get("prevClose") or (npx / (1 + float(nraw["change_pct"]) / 100) if nraw.get("change_pct") not in (None, "") else None)
             d["nf_err"] = ""
-            nf.update(last=round(npx, 2), t=ts, src=nsrc, prev=prev, ft=nraw.get("_ft") or ts, tries=list(NF_TRIES), err="")
+            nf.update(note=nraw.get("note", ""), last=round(npx, 2), t=ts, src=nsrc, prev=prev, ft=nraw.get("_ft") or ts, tries=list(NF_TRIES), err="")
         except Exception as e:
             d["nf_err"] = str(e)[:120] + " | " + " | ".join(NF_TRIES)
             if d.get("nf"):
@@ -4168,6 +4207,18 @@ def run_gift_only():
         run_live()
 
 
+def gn_spot_line():
+    """A reference line: the Nifty 50 index itself, so the futures and GIFT prices can be compared with the market."""
+    try:
+        lj = json.load(open(os.path.join(OUT, "live.json"), encoding="utf-8"))
+        q = lj["idx"]["nifty-50"]
+        t_ = (lj.get("ts") or {}).get("idx") or 0
+        return (f'<p class="mut">Nifty 50 index (for comparison): {q["last"]:,.2f} ({q.get("pct", 0):+.2f}%)'
+                f'{" as of " + (datetime.fromtimestamp(t_, timezone.utc) + IST).strftime("%d %b %H:%M") + " IST" if t_ else ""}.</p>')
+    except Exception:
+        return ""
+
+
 def nf_inner(d, now):
     """During Indian market hours the panel shows the near-month Nifty futures; GIFT Nifty takes over after the close."""
     nf = d["nf"]
@@ -4177,13 +4228,14 @@ def nf_inner(d, now):
     if prev:
         diff = last - prev
         h += f'<p class="{"up" if diff > 0 else "down" if diff < 0 else ""}">Change: {diff:+,.2f} ({diff / prev * 100:+.2f}%) from the previous close {prev:,.2f}</p>'
-    h += (f'<p class="mut">Near-month contract, live during the Indian market (9:15 am to 3:45 pm IST). Updated {hm(nf["t"])} IST. Source: {esc(nf.get("src", ""))}.</p>')
+    h += (f'<p class="mut">Near-month contract, live during the Indian market (9:15 am to 3:45 pm IST). Updated {hm(nf["t"])} IST. Source: {esc(nf.get("src", ""))}{esc(" (" + nf["note"] + ")") if nf.get("note") else ""}.</p>')
     if nf.get("err"):
         h += '<p class="mut">The last price fetch failed, so this is the previous price. It retries every few minutes.</p>'
     h += ('<p class="mut" style="font-size:.8rem">Checked ' + hm(d.get("chk") or nf["t"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
           (f'. The price last changed at {hm(nf["chg_t"])} IST' if nf.get("chg_t") else "") + ". " + esc(" | ".join(nf.get("tries") or [])) + "</p>")
     ft = nf.get("ft") or nf["t"]
     h += f'<p class="mut" data-ft="{int(ft)}">Price as of {hm(ft)} IST.</p><p class="down gstale" data-ft="{int(ft)}" hidden></p>'
+    h += gn_spot_line()
     if d.get("last"):
         g_ = d["last"]
         h += f'<p class="mut">GIFT Nifty now: {g_:,.2f} (as of {hm((d.get("raw") or {}).get("_ft") or d.get("t") or 0)} IST). It takes over this panel after 3:45 pm IST.</p>'
@@ -4252,6 +4304,7 @@ def gift_inner(d, now):
     else:
         h += '<p class="mut">The price at the Indian close has not been captured yet. It is saved by the first live refresh after 3:45 pm IST.</p>'
     h += f'<p class="mut">{"Indian market is open." if infl else "Indian market is closed; GIFT Nifty trades about 21 hours a day."} Updated {esc((datetime.fromtimestamp(d.get("t", 0), timezone.utc) + IST).strftime("%d %b %H:%M"))} IST{" (older than 1 hour)" if ago > 3600 else ""}. Source: {esc(d.get("src", "NSE"))}.</p>'
+    h += gn_spot_line()
     if infl and d.get("nf_err"):
         h += f'<p class="mut">Nifty futures could not be read just now, so GIFT Nifty is shown instead ({esc(d["nf_err"])}).</p>'
     if d.get("err"):
