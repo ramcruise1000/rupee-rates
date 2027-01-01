@@ -3737,30 +3737,30 @@ def trend_html():
     lows = []
     for r in ROWS["15m"].values():
         d_ = r.get("dlo")
-        if d_ and r.get("price") and r["g"] in ("India", "US") and d_[0] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
+        if d_ and r.get("price") and r["g"] == "India" and d_[0] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
             up = (r["price"] / d_[0] - 1) * 100
             if up >= LOW_MOVE:
                 lows.append((up, r, d_[0]))
     lows.sort(key=lambda x: -x[0])
-    ll = "".join(f'<li data-g="{esc(mv_g(r))}">' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
-                 f' <span class="mut">{esc(r["g"])}</span><span class="tp up">+{up:.1f}%</span><div class="mut">Low {r["cur"]}{lo:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
-                 for up, r, lo in lows[:60])
+    ll = "".join('<li>' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
+                 f'<span class="tp up">+{up:.1f}%</span><div class="mut">Low {r["cur"]}{lo:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
+                 for up, r, lo in lows[:15])
     highs = []
     for r in ROWS["15m"].values():
         d_ = r.get("dlo")
-        if d_ and r.get("price") and r["g"] in ("India", "US") and d_[1] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
+        if d_ and r.get("price") and r["g"] == "India" and d_[1] > 0 and time.time() - (r.get("t") or 0) < 3 * 86400:
             dn = (d_[1] - r["price"]) / d_[1] * 100
             if dn >= LOW_MOVE:
                 highs.append((dn, r, d_[1]))
     highs.sort(key=lambda x: -x[0])
-    hl = "".join(f'<li data-g="{esc(mv_g(r))}">' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
-                 f' <span class="mut">{esc(r["g"])}</span><span class="tp down">-{dn:.1f}%</span><div class="mut">High {r["cur"]}{hi:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
-                 for dn, r, hi in highs[:60])
-    tl = (f'<div class="tl"><h3>Top intraday stocks that have moved {LOW_MOVE:g}% from their lows today</h3><ul data-n="8">{ll}'
-           f'<li class="mut none">No stock is {LOW_MOVE:g}% above its low right now.</li></ul></div>'
-           f'<div class="tl"><h3>Top intraday stocks that have plunged {LOW_MOVE:g}% from their highs today</h3><ul data-n="8">{hl}'
-           f'<li class="mut none">No stock is {LOW_MOVE:g}% below its high right now.</li></ul>'
-           f'<p class="mut"><a href="{url("journal/momentum/")}">Momentum journal</a>: every stock that crossed {LOW_MOVE:g}% is recorded.</p></div>')
+    hl = "".join('<li>' + (f'<a href="{url(r["slug"] + "-today/")}">{esc(r["name"])}</a>' if r.get("slug") else esc(r["name"])) +
+                 f'<span class="tp down">-{dn:.1f}%</span><div class="mut">High {r["cur"]}{hi:,.2f}, now {r["cur"]}{r["price"]:,.2f}</div></li>'
+                 for dn, r, hi in highs[:15])
+    tl = (f'<div class="tl"><h3>Top Indian Intraday stocks that have moved {LOW_MOVE:g}% up from lows today</h3><ul>{ll}'
+           f'<li class="mut none">No Indian stock is {LOW_MOVE:g}% above its low right now.</li></ul></div>'
+           f'<div class="tl"><h3>Top Indian Intraday stocks that have moved {LOW_MOVE:g}% down from highs today</h3><ul>{hl}'
+           f'<li class="mut none">No Indian stock is {LOW_MOVE:g}% below its high right now.</li></ul>'
+           f'<p class="mut"><a href="{url("journal/momentum/")}">Momentum journal</a>: every Indian and US stock that crossed {LOW_MOVE:g}% is recorded.</p></div>')
     out = (tl if in_hours_now(datetime.now(timezone.utc)) else '') + (
            '<h3>Trending now</h3><div class="tt"><button data-f="15m" class="on">15 min</button><button data-f="1h">1 hour</button></div>'
            '<div class="tc"><button data-g="all" class="on">All</button><button data-g="India">India</button><button data-g="FO">India F&amp;O</button>'
@@ -3787,7 +3787,7 @@ def trend_js():
 function ap(){t.querySelectorAll(".tt button").forEach(function(x){x.className=x.getAttribute("data-f")===cur?"on":""});
 t.querySelectorAll(".tc button").forEach(function(x){x.className=x.getAttribute("data-g")===grp?"on":""});
 var ih=(function(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes();return w>0&&w<6&&m>=555&&m<930})();
-t.querySelectorAll(".tf,.tl").forEach(function(d){d.hidden=d.classList.contains("tl")?!ih:(d.hasAttribute("data-f")&&d.getAttribute("data-f")!==cur);d.querySelectorAll("ul").forEach(function(u){var n=+u.getAttribute("data-n"),k=0;
+t.querySelectorAll(".tf,.tl").forEach(function(d){d.hidden=d.classList.contains("tl")?!ih:(d.hasAttribute("data-f")&&d.getAttribute("data-f")!==cur);d.querySelectorAll("ul").forEach(function(u){if(d.classList.contains("tl")){var c=u.querySelectorAll("li:not(.none)").length,z0=u.querySelector(".none");if(z0)z0.hidden=c>0;return}var n=+u.getAttribute("data-n"),k=0;
 u.querySelectorAll("li[data-g]").forEach(function(l){var m=grp==="all"||(" "+l.getAttribute("data-g")+" ").indexOf(" "+grp+" ")>=0;if(m)k++;l.hidden=!(m&&k<=n)});
 var z=u.querySelector(".none");if(z)z.hidden=k>0})})}
 t.addEventListener("click",function(e){var x=e.target.closest("button");if(x){if(x.hasAttribute("data-f"))cur=x.getAttribute("data-f");else grp=x.getAttribute("data-g");ap();return}
