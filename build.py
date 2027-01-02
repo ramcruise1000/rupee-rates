@@ -718,7 +718,7 @@ def side_panels():
     """The left and right panels for pages other than the home page: empty shells that the page script fills from the saved fragments."""
     if not movers_on():
         return ""
-    return ('<aside class="trend" id="trend"></aside>' + trend_js() + '<div class="lside">' + '<aside class="gn" id="gn"></aside>' + gift_js() +
+    return ('<aside class="trend" id="trend"></aside><aside class="trend gn" id="oilside" hidden></aside>' + trend_js() + '<div class="lside">' + '<aside class="gn" id="gn"></aside>' + gift_js() +
             sf_html() + sf_js() + '</div>')
 
 
@@ -4180,6 +4180,127 @@ def gn_moods(hist, last=None, ref=None):
     return out
 
 
+OIL_PAIR = "B-CL_USDT"       # CoinDCX crude oil perpetual, trades around the clock including weekends
+OIL_URL = "https://public.coindcx.com/market_data/v3/current_prices/futures/rt"
+
+
+def oil_cdcx():
+    """Last price of the CoinDCX crude oil perpetual (public, no key). Returns (price, info)."""
+    req = urllib.request.Request(OIL_URL, headers=YUA)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        j = json.loads(r.read().decode("utf-8"))
+    p = (j.get("prices") or {}).get(OIL_PAIR) or {}
+    px = float(p.get("ls") or p.get("mp") or 0)
+    if px <= 0:
+        raise ValueError("no price for " + OIL_PAIR)
+    return px, {"pc": p.get("pc")}
+
+
+def oil_hl():
+    """Crude oil perpetual on Hyperliquid (public, no key): the backup, and a cross-check."""
+    px = fetch_perps().get("CL")
+    if not px:
+        raise ValueError("no CL price")
+    return float(px), {}
+
+
+def oil_fetch():
+    """CoinDCX first, Hyperliquid as the backup. If both answer but differ by more than 5%, the price from Hyperliquid is used."""
+    got, errs = {}, []
+    for name, fn in (("CoinDCX", oil_cdcx), ("Hyperliquid", oil_hl)):
+        if FIX and name == "CoinDCX":
+            continue
+        try:
+            got[name] = fn()
+        except Exception as e:
+            errs.append(f"{name}: {str(e)[:50]}")
+    if not got:
+        raise ValueError("; ".join(errs) or "no source")
+    if "CoinDCX" in got and "Hyperliquid" in got and abs(got["CoinDCX"][0] / got["Hyperliquid"][0] - 1) > 0.05:
+        return got["Hyperliquid"][0], "Hyperliquid", got["Hyperliquid"][1], "CoinDCX differs by over 5%"
+    name = "CoinDCX" if "CoinDCX" in got else "Hyperliquid"
+    alt = "; ".join(errs)
+    return got[name][0], name, got[name][1], alt
+
+
+def oil_update(d, ts):
+    o = d.setdefault("oil", {"hist": []})
+    try:
+        px, src, info, alt = oil_fetch()
+        if not o["hist"] or ts - o["hist"][-1][0] >= 240:
+            o["hist"].append([ts, round(px, 2)])
+        o.update(last=round(px, 2), t=ts, src=src, alt=alt, pc=info.get("pc"), err="")
+    except Exception as e:
+        o["err"] = str(e)[:90]
+        print("[oil] unavailable:", o["err"], file=sys.stderr)
+    o["hist"] = [x for x in o["hist"] if x[0] >= ts - 8 * 86400][-2500:]
+
+
+def oil_ref(o, ts, secs):
+    """The saved price from about `secs` seconds ago (nearest saved point, within 40 minutes of that time)."""
+    want = ts - secs
+    best = min(o["hist"], key=lambda x: abs(x[0] - want), default=None)
+    return best[1] if best and abs(best[0] - want) <= 2400 else None
+
+
+def oil_weekend(now):
+    """True while regular crude oil futures are closed (Friday 22:00 UTC to Sunday 22:00 UTC)."""
+    m = now.weekday() * 1440 + now.hour * 60 + now.minute
+    return 4 * 1440 + 22 * 60 <= m < 6 * 1440 + 22 * 60
+
+
+def oil_inner(d, now):
+    o = d.get("oil") or {}
+    if not o.get("last"):
+        return ""
+    ts = int(now.timestamp())
+    last = o["last"]
+
+    def chg(ref):
+        if not ref:
+            return ""
+        pct = (last / ref - 1) * 100
+        return f'<span class="{"up" if pct > 0 else "down" if pct < 0 else ""}">{last - ref:+.2f} ({pct:+.2f}%)</span>'
+    rows = ""
+    r1 = oil_ref(o, ts, 3600)
+    r24 = oil_ref(o, ts, 86400)
+    if r1:
+        rows += f"<tr><td>1 hour</td><td>{chg(r1)}</td></tr>"
+    if r24:
+        rows += f"<tr><td>24 hours</td><td>{chg(r24)}</td></tr>"
+    elif o.get("pc") not in (None, ""):
+        try:
+            rows += f'<tr><td>24 hours</td><td><span class="{"up" if float(o["pc"]) > 0 else "down"}">{float(o["pc"]):+.2f}%</span></td></tr>'
+        except Exception:
+            pass
+    wk = oil_weekend(now)
+    if wk:
+        # since Friday's regular close (22:00 UTC)
+        fri = now - timedelta(days=(now.weekday() - 4) % 7)
+        fc = int(datetime(fri.year, fri.month, fri.day, 22, 0, tzinfo=timezone.utc).timestamp())
+        near = min(o["hist"], key=lambda x: abs(x[0] - fc), default=None)
+        if near and abs(near[0] - fc) <= 2400:
+            rows += f"<tr><td>Since Friday close</td><td>{chg(near[1])}</td></tr>"
+    pts = [x for x in o["hist"] if x[0] >= ts - 86400]
+    spark = ""
+    if len(pts) >= 6:
+        lo, hi = min(x[1] for x in pts), max(x[1] for x in pts)
+        span = (hi - lo) or 1
+        t0 = pts[0][0]
+        tt = (pts[-1][0] - t0) or 1
+        poly = " ".join(f"{(x[0] - t0) / tt * 200:.1f},{38 - (x[1] - lo) / span * 36:.1f}" for x in pts[::max(1, len(pts) // 120)])
+        col = "#1b7f4a" if pts[-1][1] >= pts[0][1] else "#c0392b"
+        spark = (f'<svg viewBox="0 0 200 40" width="100%" height="40" role="img" aria-label="Crude oil, last 24 hours" preserveAspectRatio="none">'
+                 f'<polyline fill="none" stroke="{col}" stroke-width="1.6" points="{poly}"/></svg>')
+    note = ("Regular oil futures are closed for the weekend; this contract keeps trading." if wk
+            else "Regular oil futures are open; this 24/7 contract can differ a little from them.")
+    h = (f'<div class="oilbox"><h4>Crude oil, 24/7</h4><p style="font-size:1.4rem;font-weight:700;margin:.1rem 0">${last:,.2f}</p>{spark}'
+         f'<table class="gm"><tbody>{rows}</tbody></table>'
+         f'<p class="mut">{note} Source: {esc(o.get("src", ""))} perpetual contract.</p>')
+    h += f'<p class="down gstale" data-ft="{int(o.get("t") or ts)}" data-lim="20" hidden></p></div>'
+    return h
+
+
 def run_gift(now):
     """One sample of the GIFT Nifty price. Saves it, notes the price at the Indian close, and writes the panel."""
     d = gn_load()
@@ -4197,6 +4318,7 @@ def run_gift(now):
         d["err"] = str(e)[:90]
         print("[gift nifty] unavailable:", d["err"], file=sys.stderr)
     d["tries"] = list(GN_TRIES)
+    oil_update(d, ts)
     if gn_hours(now):
         try:
             npx, nsrc, nraw = gn_fetch(NF_SRC, NF_TRIES)
@@ -4234,7 +4356,7 @@ def run_gift(now):
     d["close_t"] = {k: v for k, v in d.get("close_t", {}).items() if k in d["closes"]}
     os.makedirs(DATA, exist_ok=True)
     d["html"] = None
-    panel = gift_inner(d, now)
+    panel = gift_inner(d, now) + oil_inner(d, now)
     d["html"] = panel          # the finished panel is saved in the data file too: pages can read it straight from GitHub, without waiting for the site to be published
     with open(GN_PATH, "w", encoding="utf-8") as fh:
         json.dump(d, fh, separators=(",", ":"))
@@ -4412,16 +4534,20 @@ def gift_inner(d, now):
 def gift_html():
     d = gn_load()
     now = datetime.now(timezone.utc)
-    return f'<aside class="gn" id="gn">{gift_inner(d, now)}</aside>'
+    return f'<aside class="gn" id="gn">{gift_inner(d, now)}{oil_inner(d, now)}</aside>'
 
 
 def gift_js():
-    return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.style.visibility="hidden";g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-function st(){g.querySelectorAll(".gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
+    return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.style.visibility="hidden";
+var tr=document.getElementById("trend"),os=document.getElementById("oilside");
+function wkd(){var w=new Date(Date.now()+19800000).getUTCDay();return w===0||w===6}
+if(tr&&os&&wkd())tr.hidden=true;
+function place(){if(!tr||!os)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+function st(){place();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
 var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
-function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}g.style.visibility=""}
+function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}st();g.style.visibility=""}
 function fin(){if(--pend<=0)flush()}
 function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="display:none";g.insertAdjacentElement("afterend",dd);
@@ -4559,7 +4685,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
           ("All mood scores", "moodtable", True), ("Live prices", "prices", True), ("Global markets", "global", bool(G["daily"])), ("Crypto", "crypto-h", bool(coins)),
           ("Rates", "rates", bool(fx))]
     jump = '<nav class="jn" aria-label="Jump to a section">' + "".join(f'<a href="#{i}">{esc(n)}</a>' for n, i, ok in jl if ok) + f'<a href="{url("journal/")}">Signal journal</a></nav>'
-    trend = (f'<aside class="trend" id="trend">{trend_html()}</aside>{trend_js()}') if movers_on() and ROWS.get("15m") else ""
+    trend = (f'<aside class="trend" id="trend">{trend_html()}</aside><aside class="trend gn" id="oilside" hidden></aside>{trend_js()}') if movers_on() and ROWS.get("15m") else ""
     left = gift_html() + gift_js()
     if movers_on() and ROWS.get("15m"):
         left += sf_html() + sf_js()
