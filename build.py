@@ -4446,6 +4446,10 @@ def oil_weekend(now):
     return 4 * 1440 + 22 * 60 <= m < 6 * 1440 + 22 * 60
 
 
+def oil_ts_txt(t):
+    return (datetime.fromtimestamp(t, timezone.utc) + timedelta(hours=5, minutes=30)).strftime("%H:%M:%S, %-d %b")
+
+
 def oil_inner(d, now):
     o = d.get("oil") or {}
     if not o.get("last"):
@@ -4494,7 +4498,7 @@ def oil_inner(d, now):
     m = gn_moods(o["hist"], last, None, proxy=oil_proxy, pnote="WTI history plus today's price")
     mrows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f" <span class=mut>({esc(m[tf][2])})</span>" if m[tf][2] else ""}</td></tr>'
                      if m[tf][0] is not None else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
-    h = (f'<div class="oilbox"><h4>Crude oil, 24/7</h4><p style="font-size:1.4rem;font-weight:700;margin:.1rem 0">$<span class="oilp">{last:,.2f}</span></p>{spark}'
+    h = (f'<div class="oilbox"><h4>Crude oil, 24/7</h4><p style="font-size:1.4rem;font-weight:700;margin:.1rem 0">$<span class="oilp">{last:,.2f}</span></p><p class="mut oilts" style="margin:.1rem 0 .3rem">As of <span class="oilt" data-ft="{int(o.get("t") or ts)}">{oil_ts_txt(int(o.get("t") or ts))}</span> IST</p>{spark}'
          f'<table class="gm"><tbody>{rows}</tbody></table>'
          f'<h4>Crude oil mood</h4><table class="gm"><tbody>{mrows}</tbody></table>'
          f'<p class="mut">{note} Source: {esc(o.get("src", ""))} perpetual contract.</p>')
@@ -4745,7 +4749,7 @@ function wkd(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHou
 if(tr&&os&&wkd())tr.hidden=true;
 var ready=0,lv=0,lvt=0;
 function place(){if(!tr||!os||!ready)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-function live(){if(!lv)return;document.querySelectorAll(".oilp").forEach(function(e){e.textContent=lv.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})});document.querySelectorAll(".ostale").forEach(function(p){p.setAttribute("data-ft",lvt)})}
+function live(){if(!lv)return;document.querySelectorAll(".oilp").forEach(function(e){e.textContent=lv.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})});document.querySelectorAll(".ostale").forEach(function(p){p.setAttribute("data-ft",lvt)});document.querySelectorAll(".oilt").forEach(function(p){var z=new Date((lvt>1e12?lvt:lvt*1000)+19800000),q=function(n){return(n<10?"0":"")+n};p.setAttribute("data-ft",lvt);p.textContent=q(z.getUTCHours())+":"+q(z.getUTCMinutes())+":"+q(z.getUTCSeconds())+", "+z.getUTCDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][z.getUTCMonth()]})}
 function st(){place();live();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
