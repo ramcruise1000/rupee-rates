@@ -384,7 +384,7 @@ DEFAULT_GLOBAL_ASSETS = [
 ]
 GROUP_ORDER = ["US futures", "Commodities", "Crypto", "World indices", "Currencies"]
 BOARD_ORDER = ["Crypto", "US futures", "World indices", "Commodities", "Currencies"]
-TREND_KINDS = ("commodity", "currency")
+TREND_KINDS = ("currency",)
 
 
 def global_assets():
@@ -1082,7 +1082,7 @@ def global_hub(today):
 <p>Live prices (delayed) and our own market mood scores for US index futures, gold, silver, oil, Bitcoin, Ethereum and major world indices.
 Prices refresh about every 15 minutes while each market is open. Open any market for its live chart and mood on hourly, daily, weekly and monthly views (crypto keeps updating on weekends).</p>
 {sections}
-<p class="mut">Mood scores are this site's own 0 to 100 estimate (price momentum, position in range, short-term return and volatility). For gold, silver and oil the reading describes trend strength (Very Weak to Very Strong), not fear or greed.</p>
+<p class="mut">Mood scores are this site's own 0 to 100 estimate (price momentum, position in range, short-term return and volatility). Gold, silver, oil, gas and copper are scored as fear and greed like other markets; only currencies show trend strength (Very Weak to Very Strong).</p>
 {cta("markets", "Want to invest?")}<p class="note">{esc(DISC_FUT)}</p><p class="note">{esc(DISC_MARKET)}</p>"""
     return page("Global markets today: US futures, gold, silver, Brent crude, Bitcoin and world indices",
                 "Delayed live prices and market mood scores for S&P 500 and Nasdaq futures, gold, silver, Brent and WTI crude, Bitcoin, Ethereum, FTSE, DAX, Nikkei and Hang Seng.",
@@ -1303,7 +1303,7 @@ def mood_board(moods, fng):
             '<p class="mut">Scores run 0 to 100 and update live: below 40 is fear (or weak trend), above 60 is greed (or strong trend). '
             'Columns are 15-minute, hourly, daily, weekly and monthly views. Crypto updates around the clock; other markets update while they are open '
             'and hold their last value when closed. A dash means that view is not available. Our own estimate, not advice; '
-            'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
+            'currencies show trend strength, not fear or greed.</p>')
 
 
 MF_NOTE = {"15min": "Built from 15-minute bars. The fastest to change; markets that are closed hold their last reading.",
@@ -1339,9 +1339,8 @@ def mood_card_tile(name, href, key, m, kind="mood", grp=""):
             f'<div class="mbar"><i class="mk"{bar} style="left:{clip(sc):.0f}%"></i></div>{spark(hist, sc)}</a>')
 
 
-GSUM_NOTE = ('<p class="mut">Every market, commodity, currency, coin and Indian and US stock is scored from its own price history. For gold, oil, gas, copper and currencies the score '
-             'is trend strength: extreme greed means a very strong uptrend, extreme fear a very weak one. The overall index above averages only India, US futures, '
-             'world indices and crypto. The "Crypto Fear &amp; Greed" line is a separate published index (alternative.me), so it can differ from the coin scores. '
+GSUM_NOTE = ('<p class="mut">Every market, commodity, currency, coin and Indian and US stock is scored from its own price history. Gold, silver, oil, gas and copper are scored like any other market (greed when buyers are in control, fear when sellers are) and are part of the overall index. '
+             'Currencies show trend strength instead: extreme greed means a very strong uptrend, extreme fear a very weak one, and they are not part of the overall index. The "Crypto Fear &amp; Greed" line is a separate published index (alternative.me), so it can differ from the coin scores. '
              'A stock whose market has closed keeps its last session reading, marked (market closed). Scores are stretched so that extreme greed and extreme fear mark roughly the top and bottom 5% of readings. Our own estimates, not advice.</p>')
 
 
@@ -1369,7 +1368,7 @@ def gsum_html(ents):
     if avg is not None:
         top = (f'<div class="gx"><div class="gxh">Global Market Mood <span class="gxs">{avg:.0f} &middot; {esc(mood_label(avg))}</span> <a href="#mood-details" class="mdl">Details of Global Market Mood for different segments</a></div>'
                f'<div class="mbar"><i class="mk" style="left:{clip(avg):.0f}%"></i></div>'
-               f'<div class="mut">Average of {len(mood)} markets (India, US futures, world indices, crypto). Our own estimate.</div></div>')
+               f'<div class="mut">Average of {len(mood)} markets (India, US futures, world indices, commodities, crypto). Our own estimate.</div></div>')
     return (top + '<div class="gcols">'
             '<div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>' + lst(g_ex, "No market is in extreme greed on this time frame.") +
 '</div>'
@@ -1408,7 +1407,7 @@ function up(pane){
  var m=vis.filter(function(e){return e.k==='mood';}),a=m.length?m.reduce(function(x,e){return x+e.s;},0)/m.length:null;
  var d=function(x,y){return y.s-x.s;},u=function(x,y){return x.s-y.s;};
  var chips='<div class="chips gch">'+CHIPS.map(function(c){return '<button type="button" data-s="'+c[0]+'"'+(c[0]===SEG?' class="on"':'')+'>'+c[1]+'</button>';}).join('')+'</div>';
- var top=a===null?'':'<div class="gx"><div class="gxh">'+(SEG==='all'?'Global Market Mood':'Market mood: '+E(CHIPS.filter(function(c){return c[0]===SEG;})[0][1]))+' <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span> '+mdl()+'</div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets'+(SEG==='all'?' (India, US futures, world indices, crypto)':' in this segment')+'. Our own estimate.</div></div>';
+ var top=a===null?'':'<div class="gx"><div class="gxh">'+(SEG==='all'?'Global Market Mood':'Market mood: '+E(CHIPS.filter(function(c){return c[0]===SEG;})[0][1]))+' <span class="gxs">'+Math.round(a)+' &middot; '+lab(a)+'</span> '+mdl()+'</div><div class="mbar"><i class="mk" style="left:'+Math.max(0,Math.min(100,a)).toFixed(0)+'%"></i></div><div class="mut">Average of '+m.length+' markets'+(SEG==='all'?' (India, US futures, world indices, commodities, crypto)':' in this segment')+'. Our own estimate.</div></div>';
  box.innerHTML=chips+top+'<div class="gcols"><div class="gcol gg1"><h3>Extreme greed <span class="mut">(80+)</span></h3>'+ls(vis.filter(function(e){return e.s>=80;}).sort(d),'No market is in extreme greed here.'+more)+'</div><div class="gcol gf1"><h3>Extreme fear <span class="mut">(below 20)</span></h3>'+ls(vis.filter(function(e){return e.s<20;}).sort(u),'No market is in extreme fear here.'+more)+'</div></div>'+NOTE;
 }
 mdset();
@@ -1474,7 +1473,7 @@ def mood_hero(moods, fng):
     return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}<script>{gsum_js()}</script>'
             '<p class="mut">Score 0 to 100. Red is fear or weak, green is greed or strong. The line graph shows the recent history of the score. '
             'Scores update live; the Fear and Greed card is a separate published index. Our own estimate, not advice; '
-            'gold, silver, oil and currencies show trend strength, not fear or greed.</p>')
+            'currencies show trend strength, not fear or greed.</p>')
 
 
 # ================================================================ home + static
@@ -5074,7 +5073,8 @@ def fetch_cnbc_all():
 
 
 PERP_MAP = {"sp500-futures": "SP500", "nasdaq-futures": "XYZ100", "gold": "GOLD", "silver": "SILVER",
-            "wti-crude": "CL", "brent-crude": "BRENTOIL", "nikkei-225": "JP225"}
+            "wti-crude": "CL", "brent-crude": "BRENTOIL", "nikkei-225": "JP225",
+            "natural-gas": "NATGAS", "copper": "COPPER"}
 _PERP = {}
 
 
@@ -5106,11 +5106,20 @@ def perp_quote(slug):
     coin = PERP_MAP.get(slug)
     if not coin:
         return None
+    last = None
     try:
         last = fetch_perps().get(coin)
     except Exception as e:
         print(f"[live {slug}] perpetual feed failed: {e}", file=sys.stderr)
-        return None
+    if not last and slug in ("wti-crude", "brent-crude"):
+        for fn in (oil_cdcx, oil_bybit, oil_okx):   # other 24/7 crude oil perpetuals
+            try:
+                r = fn()
+                last = r[0] if isinstance(r, (tuple, list)) else r
+            except Exception as e:
+                print(f"[live {slug}] {fn.__name__} failed: {e}", file=sys.stderr)
+            if last:
+                break
     if not last:
         return None
     dd = cache_get(f"yahoo_{slug}") or []
