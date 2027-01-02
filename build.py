@@ -1503,10 +1503,10 @@ def learn_items():
 
 
 def learn_box(kinds, dyn=False, title="Learn more"):
-    """Books and courses as an affiliate box. Edit the list, or switch it off, under "learn_more" in config.json.
+    """Books and courses as an affiliate box. Hidden by default; set "enabled": true under "learn_more" in config.json to show it, and edit the list there.
     Links that go through Cuelinks keep working; "cuelinks_html" in the same block is the script Cuelinks gives you, added once under the box."""
     lc = CONFIG.get("learn_more") or {}
-    if lc.get("enabled") is False:
+    if lc.get("enabled") is not True:   # hidden until "learn_more": {"enabled": true} is set in config.json
         return ""
     its = [i for i in learn_items() if i.get("t") in kinds and i.get("url")]
     if not its:
