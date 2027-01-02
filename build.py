@@ -4204,53 +4204,23 @@ def oil_hl():
     return float(px), {}
 
 
-def oil_bybit():
-    """Bybit CLUSDT crude oil perpetual (public, trades around the clock)."""
-    req = urllib.request.Request("https://api.bybit.com/v5/market/tickers?category=linear&symbol=CLUSDT", headers=YUA)
-    with urllib.request.urlopen(req, timeout=12) as r:
-        j = json.loads(r.read().decode("utf-8"))
-    px = float(((j.get("result") or {}).get("list") or [{}])[0].get("lastPrice") or 0)
-    if px <= 0:
-        raise ValueError("no price")
-    return px, {}
-
-
-def oil_okx():
-    """OKX CL-USDT-SWAP crude oil perpetual (public, trades around the clock)."""
-    req = urllib.request.Request("https://www.okx.com/api/v5/market/ticker?instId=CL-USDT-SWAP", headers=YUA)
-    with urllib.request.urlopen(req, timeout=12) as r:
-        j = json.loads(r.read().decode("utf-8"))
-    px = float(((j.get("data") or [{}])[0]).get("last") or 0)
-    if px <= 0:
-        raise ValueError("no price")
-    return px, {}
-
-
-OIL_SRC = (("CoinDCX", oil_cdcx), ("Hyperliquid", oil_hl), ("Bybit", oil_bybit), ("OKX", oil_okx))
-
-
 def oil_fetch():
-    """Asks every 24/7 crude oil perpetual (CoinDCX first, then Hyperliquid, Bybit, OKX). CoinDCX is used when it answers,
-    unless it is over 5% away from the middle value of the others, in which case the first of the others is used."""
+    """CoinDCX first, Hyperliquid as the backup. If both answer but differ by more than 5%, the price from Hyperliquid is used."""
     got, errs = {}, []
-    for name, fn in OIL_SRC:
-        if FIX and name != "Hyperliquid":
+    for name, fn in (("CoinDCX", oil_cdcx), ("Hyperliquid", oil_hl)):
+        if FIX and name == "CoinDCX":
             continue
         try:
             got[name] = fn()
         except Exception as e:
-            errs.append(f"{name}: {str(e)[:40]}")
+            errs.append(f"{name}: {str(e)[:50]}")
     if not got:
         raise ValueError("; ".join(errs) or "no source")
-    names = list(got)
-    first = names[0]
-    others = sorted(got[n][0] for n in names[1:])
-    if others:
-        mid = others[len(others) // 2]
-        if abs(got[first][0] / mid - 1) > 0.05:
-            first = names[1]
-            return got[first][0], first, got[first][1], names[0] + " differs by over 5%"
-    return got[first][0], first, got[first][1], "; ".join(errs)
+    if "CoinDCX" in got and "Hyperliquid" in got and abs(got["CoinDCX"][0] / got["Hyperliquid"][0] - 1) > 0.05:
+        return got["Hyperliquid"][0], "Hyperliquid", got["Hyperliquid"][1], "CoinDCX differs by over 5%"
+    name = "CoinDCX" if "CoinDCX" in got else "Hyperliquid"
+    alt = "; ".join(errs)
+    return got[name][0], name, got[name][1], alt
 
 
 def oil_proxy(kind, last, ref=None):
@@ -4347,11 +4317,11 @@ def oil_inner(d, now):
     m = gn_moods(o["hist"], last, None, proxy=oil_proxy, pnote="WTI history plus today's price")
     mrows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f" <span class=mut>({esc(m[tf][2])})</span>" if m[tf][2] else ""}</td></tr>'
                      if m[tf][0] is not None else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
-    h = (f'<div class="oilbox"><h4>Crude oil, 24/7</h4><p style="font-size:1.4rem;font-weight:700;margin:.1rem 0">$<span class="oilp">{last:,.2f}</span></p>{spark}'
+    h = (f'<div class="oilbox"><h4>Crude oil, 24/7</h4><p style="font-size:1.4rem;font-weight:700;margin:.1rem 0">${last:,.2f}</p>{spark}'
          f'<table class="gm"><tbody>{rows}</tbody></table>'
          f'<h4>Crude oil mood</h4><table class="gm"><tbody>{mrows}</tbody></table>'
          f'<p class="mut">{note} Source: {esc(o.get("src", ""))} perpetual contract.</p>')
-    h += f'<p class="down gstale ostale" data-ft="{int(o.get("t") or ts)}" data-lim="20" hidden></p></div>'
+    h += f'<p class="down gstale" data-ft="{int(o.get("t") or ts)}" data-lim="20" hidden></p></div>'
     return h
 
 
@@ -4596,14 +4566,12 @@ def gift_js():
 var tr=document.getElementById("trend"),os=document.getElementById("oilside");
 function wkd(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes();return w===6||w===0||(w===1&&m<555)}
 if(tr&&os&&wkd())tr.hidden=true;
-var ready=0,lv=0,lvt=0;
-function place(){if(!tr||!os||!ready)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-function live(){if(!lv)return;document.querySelectorAll(".oilp").forEach(function(e){e.textContent=lv.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})});document.querySelectorAll(".ostale").forEach(function(p){p.setAttribute("data-ft",lvt)})}
-function st(){place();live();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
+function place(){if(!tr||!os)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+function st(){place();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\\d+)"/.exec(h||"");return m?+m[1]:0}
 var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
-function flush(){if(!first)return;first=0;ready=1;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}st();g.style.visibility="";g.classList.remove("pend")}
+function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}st();g.style.visibility="";g.classList.remove("pend")}
 function fin(){if(--pend<=0)flush()}
 function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="display:none";g.insertAdjacentElement("afterend",dd);
@@ -4617,9 +4585,6 @@ fetch("https://scanner.tradingview.com/global/scan",{method:"POST",headers:{"Con
 x.textContent=v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});var h=g.querySelector("h3 .gp");if(h)h.textContent=x.textContent;
 var n=g.querySelector(".gv");if(!n){n=document.createElement("p");n.className="mut gv";x.insertAdjacentElement("afterend",n)}
 n.textContent="Live price read from TradingView in your browser at "+new Date().toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit"})+" IST."}).catch(function(){})}
-function dlo(){if(document.hidden)return;var ok=function(px){px=+px;if(!(px>0))return;lv=px;lvt=Math.round(Date.now()/1000);live();st()};
-fetch("https://public.coindcx.com/market_data/v3/current_prices/futures/rt").then(function(r){return r.json()}).then(function(j){var p=j.prices&&j.prices["B-CL_USDT"];if(!p)throw 0;ok(p.ls||p.mp)}).catch(function(){fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"allMids",dex:"xyz"})}).then(function(r){return r.json()}).then(function(j){ok(j["xyz:CL"])}).catch(function(){})})}
-setInterval(dlo,30000);setTimeout(dlo,1800);
 setInterval(dl,30000);setTimeout(dl,1500);
 setInterval(function(){if(!document.hidden)pull()},45000);
 setTimeout(st,300);
