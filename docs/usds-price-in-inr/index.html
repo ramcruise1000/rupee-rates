@@ -64,12 +64,14 @@ if(!t.children.length)fetch(b+"movers/trend.html?v="+Date.now()).then(function(r
 var tr=document.getElementById("trend"),os=document.getElementById("oilside");
 function wkd(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes();return w===6||w===0||(w===1&&m<555)}
 if(tr&&os&&wkd())tr.hidden=true;
-function place(){if(!tr||!os)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
-function st(){place();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
+var ready=0,lv=0,lvt=0;
+function place(){if(!tr||!os||!ready)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
+function live(){if(!lv)return;document.querySelectorAll(".oilp").forEach(function(e){e.textContent=lv.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})});document.querySelectorAll(".ostale").forEach(function(p){p.setAttribute("data-ft",lvt)})}
+function st(){place();live();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
 setInterval(st,20000);
 function ft(h){var m=/data-ft="(\d+)"/.exec(h||"");return m?+m[1]:0}
 var first=1,best="",pend=RAW?3:2,tm=setTimeout(flush,3500);
-function flush(){if(!first)return;first=0;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}st();g.style.visibility="";g.classList.remove("pend")}
+function flush(){if(!first)return;first=0;ready=1;clearTimeout(tm);if(best&&ft(best)>=ft(g.innerHTML)){g.innerHTML=best;st()}st();g.style.visibility="";g.classList.remove("pend")}
 function fin(){if(--pend<=0)flush()}
 function put(h){if(first){if(h&&ft(h)>=ft(best))best=h;return}if(h&&ft(h)>=ft(g.innerHTML)){g.innerHTML=h;st()}}
 var dbg={},dd=document.createElement("p");dd.className="mut gdbg";dd.style.cssText="display:none";g.insertAdjacentElement("afterend",dd);
@@ -83,6 +85,9 @@ fetch("https://scanner.tradingview.com/global/scan",{method:"POST",headers:{"Con
 x.textContent=v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});var h=g.querySelector("h3 .gp");if(h)h.textContent=x.textContent;
 var n=g.querySelector(".gv");if(!n){n=document.createElement("p");n.className="mut gv";x.insertAdjacentElement("afterend",n)}
 n.textContent="Live price read from TradingView in your browser at "+new Date().toLocaleTimeString("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit"})+" IST."}).catch(function(){})}
+function dlo(){if(document.hidden)return;var ok=function(px){px=+px;if(!(px>0))return;lv=px;lvt=Math.round(Date.now()/1000);live();st()};
+fetch("https://public.coindcx.com/market_data/v3/current_prices/futures/rt").then(function(r){return r.json()}).then(function(j){var p=j.prices&&j.prices["B-CL_USDT"];if(!p)throw 0;ok(p.ls||p.mp)}).catch(function(){fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"allMids",dex:"xyz"})}).then(function(r){return r.json()}).then(function(j){ok(j["xyz:CL"])}).catch(function(){})})}
+setInterval(dlo,30000);setTimeout(dlo,1800);
 setInterval(dl,30000);setTimeout(dl,1500);
 setInterval(function(){if(!document.hidden)pull()},45000);
 setTimeout(st,300);
@@ -109,7 +114,7 @@ ul.addEventListener("click",function(e){var l=e.target.closest("li[data-i]");if(
 s.querySelector("h3").addEventListener("click",function(){s.classList.toggle("open")})})();</script></div><h1>Usds (USDS) price in INR today</h1>
 <div class="card"><div class="mut">Rank #13</div>
 <div class="big"><span data-l="c|usds-usds|inr" data-f="inr">&#8377;93.70</span></div>
-<p><span data-l="c|usds-usds|usd" data-f="usd">$1.00</span> &middot; 24h <span class="up" data-l="c|usds-usds|ch24" data-f="pct">+0.02%</span> &middot; 7d <span class="up" data-l="c|usds-usds|ch7d" data-f="pct">+0.01%</span></p>
+<p><span data-l="c|usds-usds|usd" data-f="usd">$1.00</span> &middot; 24h <span class="up" data-l="c|usds-usds|ch24" data-f="pct">+0.02%</span> &middot; 7d <span class="up" data-l="c|usds-usds|ch7d" data-f="pct">+0.00%</span></p>
 <div class="mut">Updated 02 Jan 2027</div></div><p>Overall crypto sentiment: 12/100 (Extreme Fear). <a href="/rupee-rates/crypto-fear-greed-index/">See the index</a>.</p>
 <p class="note">This site is not a SEBI-registered investment adviser or research analyst. Nothing here is a recommendation to buy or sell. Index levels are end-of-day or delayed and may contain errors; verify on the exchange before acting. Crypto is unregulated in India and carries high risk, including tax and TDS obligations.</p><h2>FAQ</h2><h3>What is the Usds price in India today?</h3><p>Usds (USDS) is about 93.70 INR ($1.00) as of 02 Jan 2027.</p><h3>Is Usds legal in India?</h3><p>Crypto is not banned in India but is unregulated as a currency. Gains are taxed and transfers can attract TDS. Check current rules with a tax professional.</p>
 <p><a href="/rupee-rates/crypto/">All crypto prices</a></p></main>
