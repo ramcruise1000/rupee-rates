@@ -2671,7 +2671,7 @@ def jr_update(frames, now):
             R = e["d"] * (px - e["px"]) / e["risk"]
             e["mfe"], e["mae"] = round(max(e["mfe"], R), 2), round(min(e["mae"], R), 2)
             el = (t - e["t0"]) / bar
-            if el < LRN_H and (ts_now - e["t0"]) / bar >= (LRN_H if ts_now - t <= 1.6 * bar else LRN_H + 1):
+            if el < LRN_H and (ts_now - e["t0"]) / bar >= LRN_H + 1:
                 el = LRN_H      # the price feed is behind, but the horizon (plus one bar of grace) has passed on the clock: close it at the last known price
             eod = e["g"] in JR_SESS and e["f"] in JR_INTRA
             sess_end = jr_sess_end(e["g"], e["t0"]) if eod else 0
@@ -2771,7 +2771,7 @@ def jr_trades(es, FL, running=False):
             until = datetime.fromtimestamp(e["t0"] + LRN_H * LRN_BARSEC[e["f"]], timezone.utc) + IST
             if e["g"] in JR_SESS and e["f"] in JR_INTRA:
                 until = min(until, datetime.fromtimestamp(jr_sess_end(e["g"], e["t0"]), timezone.utc) + IST)
-            state += (f'<div class="mut jrcl" data-u="{int(until.timestamp())}">closes by about {until.strftime("%d %b %H:%M IST" if e["f"] not in ("1d", "1w") else "%d %b")} if no level is hit</div>')
+            state += f'<div class="mut">closes by about {until.strftime("%d %b %H:%M IST" if e["f"] not in ("1d", "1w") else "%d %b")} if no level is hit</div>'
         else:
             state = (f'<b>{esc(JR_ST[e["st"]])}</b>' + ("" if e["R"] is None else f' <b>{e["R"]:+.2f}R</b>') +
                      ("" if e["px1"] is None else f'<div class="mut">out {esc(jr_price(e, e["px1"]))}</div>'))
@@ -2884,7 +2884,6 @@ def jr_fragment(now):
     tfl = '<p class="mut">Signals issued today by time frame: ' + ", ".join(f"{f} {n}" for f, n in cnt.items()) + ".</p>"
     top = (f'{nav}{dl}{hist}<h2 id="running">Running now <span class="cn"></span></h2>{tfl}<p class="mut">Signals that are open at this moment. Each shows how it was entered, where the stop and target are, '
            f'and why the signal was issued.</p>{jr_trades(running[:200], FL, True)}'
-           '<script>(function(){function f(){var n=Date.now()/1000;document.querySelectorAll(".jrcl").forEach(function(d){if(+d.getAttribute("data-u")<n-60){d.textContent="Close time has passed. It is settled at the next refresh (about every 15 minutes).";var b=d.parentNode.querySelector("b");if(b&&b.textContent==="Running")b.textContent="Settling"}})}f();setInterval(f,30000)})()</script>'
            f'<h2 id="fintoday">Finished trades today, {esc(datetime.strptime(tkey, "%Y-%m-%d").strftime("%a %d %b"))} <span class="cn"></span></h2>{tsums}{jr_done(today, FL)}')
     daily = daily.replace('<h3>Day by day</h3>', '<h3 id="daybyday">Day by day</h3>', 1)
     accs = '<span id="acc"></span>' + accs
