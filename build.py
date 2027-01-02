@@ -1470,11 +1470,60 @@ def mood_hero(moods, fng):
           "t.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-tf'));});});"
           "var k='daily';try{k=localStorage.getItem('mf')||k;}catch(e){}"
           "if(!document.querySelector('.mf[data-tf=\"'+k+'\"]'))k='daily';if(k!=='daily')show(k);})();</script>")
-    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}<script>{gsum_js()}</script>'
+    return (f'<div class="mtabs" role="tablist" aria-label="Time frame">{tabs}</div>{panes}{js}<script>{gsum_js()}</script>{learn_box(("book",), True, "Learn more: books for this market mood")}'
             '<p class="mut">Score 0 to 100. Red is fear or weak, green is greed or strong. The line graph shows the recent history of the score. '
             'Scores update live; the Fear and Greed card is a separate published index. Our own estimate, not advice; '
             'currencies show trend strength, not fear or greed.</p>')
 
+
+
+# ================================================================ "Learn more" box (books by mood, courses) with affiliate links
+def _az(q):
+    return "https://www.amazon.in/s?k=" + urllib.parse.quote_plus(q)
+
+
+LEARN_DEFAULT = [
+    {"t": "book", "m": "fear", "title": "Trading in the Zone", "by": "Mark Douglas", "note": "Staying calm and consistent when the market turns", "url": _az("Trading in the Zone Mark Douglas")},
+    {"t": "book", "m": "fear", "title": "Market Wizards", "by": "Jack D. Schwager", "note": "How top traders manage risk and losses", "url": _az("Market Wizards Jack Schwager")},
+    {"t": "book", "m": "fear", "title": "The Psychology of Money", "by": "Morgan Housel", "note": "Why behaviour matters more than prediction", "url": _az("The Psychology of Money Morgan Housel")},
+    {"t": "book", "m": "greed", "title": "Reminiscences of a Stock Operator", "by": "Edwin Lefevre", "note": "A classic on booms, crowds and discipline", "url": _az("Reminiscences of a Stock Operator")},
+    {"t": "book", "m": "greed", "title": "Manias, Panics and Crashes", "by": "Charles Kindleberger", "note": "The history of market bubbles", "url": _az("Manias Panics and Crashes Kindleberger")},
+    {"t": "book", "m": "greed", "title": "A Random Walk Down Wall Street", "by": "Burton Malkiel", "note": "A sober look at hype and returns", "url": _az("A Random Walk Down Wall Street")},
+    {"t": "book", "m": "any", "title": "Common Stocks and Uncommon Profits", "by": "Philip Fisher", "note": "Judging businesses, not just prices", "url": _az("Common Stocks and Uncommon Profits Philip Fisher")},
+    {"t": "book", "m": "any", "title": "The Intelligent Investor", "by": "Benjamin Graham", "note": "The base text on risk and margin of safety", "url": _az("The Intelligent Investor Benjamin Graham")},
+    {"t": "course", "m": "any", "title": "Technical analysis for beginners", "by": "Udemy", "note": "Charts, trends and indicators", "url": "https://www.udemy.com/courses/search/?q=technical+analysis"},
+    {"t": "course", "m": "any", "title": "Options trading basics", "by": "Udemy", "note": "Calls, puts and risk, useful for the F&O pages", "url": "https://www.udemy.com/courses/search/?q=options+trading+basics"},
+    {"t": "course", "m": "any", "title": "Investing and personal finance", "by": "Coursera", "note": "Structured courses from universities", "url": "https://www.coursera.org/search?query=investing"},
+]
+
+
+def learn_items():
+    lc = CONFIG.get("learn_more") or {}
+    return lc.get("items") or LEARN_DEFAULT
+
+
+def learn_box(kinds, dyn=False, title="Learn more"):
+    """Books and courses as an affiliate box. Edit the list, or switch it off, under "learn_more" in config.json.
+    Links that go through Cuelinks keep working; "cuelinks_html" in the same block is the script Cuelinks gives you, added once under the box."""
+    lc = CONFIG.get("learn_more") or {}
+    if lc.get("enabled") is False:
+        return ""
+    its = [i for i in learn_items() if i.get("t") in kinds and i.get("url")]
+    if not its:
+        return ""
+    lis = "".join(f'<li data-m="{esc(i.get("m", "any"))}"><a href="{esc(i["url"])}" target="_blank" rel="sponsored nofollow noopener"><b>{esc(i["title"])}</b></a>'
+                  f'{" <span class=mut>by " + esc(i["by"]) + "</span>" if i.get("by") else ""}'
+                  f'{"<div class=mut>" + esc(i["note"]) + "</div>" if i.get("note") else ""}</li>' for i in its)
+    js = ""
+    if dyn:
+        js = ('<script>(function(){var b=document.currentScript.parentNode;function f(){var g=document.querySelector(".gsum .gxs"),v=g?parseFloat(g.textContent):NaN,'
+              'w=v!==v?"any":v<40?"fear":v>=60?"greed":"any",l=b.querySelectorAll("li"),n=0;l.forEach(function(x){var m=x.getAttribute("data-m");x.hidden=!(m==="any"||m===w);if(!x.hidden)n++});'
+              'if(w==="any")l.forEach(function(x){x.hidden=false});var h=b.querySelector(".lnh");if(h)h.textContent=w==="fear"?"Reading now: fear. Books on staying calm and managing risk":'
+              'w==="greed"?"Reading now: greed. Books on bubbles, crowds and discipline":"Books and courses to learn the method"}f();setInterval(f,20000)})()</script>')
+    return (f'<div class="learn card" style="margin:1rem 0"><h3>{esc(title)}</h3><p class="mut lnh" style="margin:.2rem 0">Books and courses to learn the method</p>'
+            f'<ul style="margin:.4rem 0;padding-left:1.1rem">{lis}</ul>'
+            '<p class="mut" style="font-size:.85rem">Affiliate links: we may earn a commission if you buy, at no extra cost to you. For learning only, not investment advice.</p>'
+            f'{js}{lc.get("cuelinks_html", "")}</div>')
 
 # ================================================================ home + static
 # ================================================================ movers: momentum and potential, six time frames
@@ -3198,6 +3247,7 @@ def momentum_page(today):
             f'<p><a href="{url("journal/momentum/momentum.csv")}" download><b>Download momentum.csv</b></a> (every stock since the start) &middot; '
             f'<a href="{url("journal/momentum/summary.csv")}" download>Daily summary</a> &middot; <a href="{url("journal/")}">Signal journal</a></p>'
             f'<div id="mo">{mo_fragment(datetime.now(timezone.utc))}</div>'
+            f'{learn_box(("course", "book"), False, "Learn more: courses and books")}'
             f'<script>(function(){{var b="{esc(url(""))}",J=document.getElementById("mo");setInterval(function(){{if(document.hidden)return;fetch(b+"journal/momentum/fragment.html?v="+Date.now()).then(function(r){{return r.ok?r.text():""}}).then(function(h){{if(h)J.innerHTML=h}}).catch(function(){{}})}},120000)}})();</script>')
     return page(f"Momentum journal - {SITE}", "Stocks that moved 4% from their intraday low or high, recorded and followed to the close.", "journal/momentum/", body, today)
 
