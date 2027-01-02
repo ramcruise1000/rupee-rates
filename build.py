@@ -718,7 +718,7 @@ def side_panels():
     """The left and right panels for pages other than the home page: empty shells that the page script fills from the saved fragments."""
     if not movers_on():
         return ""
-    return ('<aside class="trend" id="trend"></aside><aside class="trend gn" id="oilside" hidden></aside>' + '<script>(function(){var w=new Date(Date.now()+19800000).getUTCDay(),t=document.getElementById("trend");if(t&&(w===0||w===6))t.hidden=true})()</script>' + trend_js() + '<div class="lside">' + '<aside class="gn pend" id="gn"></aside>' + gift_js() +
+    return ('<aside class="trend" id="trend"></aside><aside class="trend gn" id="oilside" hidden></aside>' + '<script>(function(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes(),t=document.getElementById("trend");if(t&&(w===6||w===0||(w===1&&m<555)))t.hidden=true})()</script>' + trend_js() + '<div class="lside">' + '<aside class="gn pend" id="gn"></aside>' + gift_js() +
             sf_html() + sf_js() + '</div>')
 
 
@@ -4157,7 +4157,7 @@ def gn_nifty_proxy(kind, last, ref):
     return closes + [closes[-1] * last / ref]
 
 
-def gn_moods(hist, last=None, ref=None):
+def gn_moods(hist, last=None, ref=None, proxy=None, pnote="Nifty history plus GIFT move"):
     out = {}
     for tf, label, kind, p in GN_TF:
         c = gn_bars(hist, kind)
@@ -4172,10 +4172,10 @@ def gn_moods(hist, last=None, ref=None):
             r = mood_g(c, "daily", q)
             note = f"early estimate, {n} of {need} bars"
         elif tf in ("1d", "1w"):
-            pc = gn_nifty_proxy(kind, last, ref)
+            pc = (proxy or gn_nifty_proxy)(kind, last, ref)
             if len(pc) >= need:
                 r = mood_g(pc, "daily", p)
-                note = "Nifty history plus GIFT move"
+                note = pnote
         out[tf] = [round(r[0]), mood_label(r[0]), note] if r else [None, f"{len(c)} of {need} bars", ""]
     return out
 
@@ -4221,6 +4221,26 @@ def oil_fetch():
     name = "CoinDCX" if "CoinDCX" in got else "Hyperliquid"
     alt = "; ".join(errs)
     return got[name][0], name, got[name][1], alt
+
+
+def oil_proxy(kind, last, ref=None):
+    """Daily or weekly WTI closes (saved history) with today's point taken from the 24/7 price."""
+    src = cache_get("yahoo_wti-crude") or []
+    if not src or not last:
+        return []
+    today = (datetime.now(timezone.utc) + IST).date().isoformat()
+    rows = [(x[0][:10], float(x[1])) for x in src if x[0][:10] < today and x[1]]
+    if not rows:
+        return []
+    if kind == "w":
+        wk = {}
+        for dte, c in rows:
+            y = datetime.strptime(dte, "%Y-%m-%d").isocalendar()
+            wk["%d-%02d" % y[:2]] = c
+        closes = [wk[k] for k in sorted(wk)]
+    else:
+        closes = [c for _, c in rows]
+    return closes + [last]
 
 
 def oil_update(d, ts):
@@ -4294,8 +4314,12 @@ def oil_inner(d, now):
                  f'<polyline fill="none" stroke="{col}" stroke-width="1.6" points="{poly}"/></svg>')
     note = ("Regular oil futures are closed for the weekend; this contract keeps trading." if wk
             else "Regular oil futures are open; this 24/7 contract can differ a little from them.")
+    m = gn_moods(o["hist"], last, None, proxy=oil_proxy, pnote="WTI history plus today's price")
+    mrows = "".join((f'<tr><td>{esc(lab)}</td><td class="n" style="background:{zone_bg(m[tf][0])}">{m[tf][0]}</td><td>{esc(m[tf][1])}{f" <span class=mut>({esc(m[tf][2])})</span>" if m[tf][2] else ""}</td></tr>'
+                     if m[tf][0] is not None else f'<tr><td>{esc(lab)}</td><td colspan="2" class="mut">Collecting history ({esc(m[tf][1])})</td></tr>') for tf, lab, _, _ in GN_TF)
     h = (f'<div class="oilbox"><h4>Crude oil, 24/7</h4><p style="font-size:1.4rem;font-weight:700;margin:.1rem 0">${last:,.2f}</p>{spark}'
          f'<table class="gm"><tbody>{rows}</tbody></table>'
+         f'<h4>Crude oil mood</h4><table class="gm"><tbody>{mrows}</tbody></table>'
          f'<p class="mut">{note} Source: {esc(o.get("src", ""))} perpetual contract.</p>')
     h += f'<p class="down gstale" data-ft="{int(o.get("t") or ts)}" data-lim="20" hidden></p></div>'
     return h
@@ -4540,7 +4564,7 @@ def gift_html():
 def gift_js():
     return """<script>(function(){var g=document.getElementById("gn"),b="__B__",RAW="__RAW__";g.style.visibility="hidden";
 var tr=document.getElementById("trend"),os=document.getElementById("oilside");
-function wkd(){var w=new Date(Date.now()+19800000).getUTCDay();return w===0||w===6}
+function wkd(){var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes();return w===6||w===0||(w===1&&m<555)}
 if(tr&&os&&wkd())tr.hidden=true;
 function place(){if(!tr||!os)return;var o=g.querySelector(".oilbox"),wk=wkd();if(wk&&o){o.style.display="";os.innerHTML=o.outerHTML;os.hidden=false;tr.hidden=true;o.style.display="none";if(!os.getAttribute("data-c")){os.setAttribute("data-c","1");os.addEventListener("click",function(e){if(!e.target.closest("a"))os.classList.toggle("open")})}}else{os.hidden=true;tr.hidden=false;if(o)o.style.display=""}}g.addEventListener("click",function(e){if(e.target.closest("h3"))g.classList.toggle("open")});
 function st(){place();document.querySelectorAll(".gn .gstale,#oilside .gstale").forEach(function(p){var m=Math.round((Date.now()/1000-(+p.getAttribute("data-ft")))/60);if(m>(+p.getAttribute("data-lim")||20)){p.textContent="This price is "+m+" minutes old. The automatic refresh may be paused; it recovers on its own at the next successful refresh.";p.hidden=false}else p.hidden=true})}
@@ -4685,7 +4709,7 @@ def home_page(fx, markets, moods, coins, fng, usd_inr, hist, today):
           ("All mood scores", "moodtable", True), ("Live prices", "prices", True), ("Global markets", "global", bool(G["daily"])), ("Crypto", "crypto-h", bool(coins)),
           ("Rates", "rates", bool(fx))]
     jump = '<nav class="jn" aria-label="Jump to a section">' + "".join(f'<a href="#{i}">{esc(n)}</a>' for n, i, ok in jl if ok) + f'<a href="{url("journal/")}">Signal journal</a></nav>'
-    trend = (f'<aside class="trend" id="trend">{trend_html()}</aside><aside class="trend gn" id="oilside" hidden></aside><script>(function(){{var w=new Date(Date.now()+19800000).getUTCDay(),t=document.getElementById("trend");if(t&&(w===0||w===6))t.hidden=true}})()</script>{trend_js()}') if movers_on() and ROWS.get("15m") else ""
+    trend = (f'<aside class="trend" id="trend">{trend_html()}</aside><aside class="trend gn" id="oilside" hidden></aside><script>(function(){{var q=new Date(Date.now()+19800000),w=q.getUTCDay(),m=q.getUTCHours()*60+q.getUTCMinutes(),t=document.getElementById("trend");if(t&&(w===6||w===0||(w===1&&m<555)))t.hidden=true}})()</script>{trend_js()}') if movers_on() and ROWS.get("15m") else ""
     left = gift_html() + gift_js()
     if movers_on() and ROWS.get("15m"):
         left += sf_html() + sf_js()
