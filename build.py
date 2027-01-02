@@ -2625,6 +2625,22 @@ def jr_all():
     return [e for day in sorted(JR) for e in JR[day]]
 
 
+_HLM = {"d": None}
+
+
+def jr_orphan_price(e):
+    """Last price for a coin whose stats row is gone, from Hyperliquid's public price list (all main-exchange perpetuals). None if unavailable."""
+    if e.get("g") != "Crypto" or FIX:
+        return None
+    try:
+        if _HLM["d"] is None:
+            _HLM["d"] = hl_post({"type": "allMids"}, tries=2)
+        v = _HLM["d"].get(str(e.get("sym") or e["key"]).upper()) or _HLM["d"].get(str(e["key"]))
+        return float(v) if v and float(v) > 0 else None
+    except Exception:
+        return None
+
+
 def jr_update(frames, now):
     """Close journal entries that hit their stop or target or reached their horizon, then open entries for today's signals."""
     ts_now = int(now.timestamp())
@@ -2638,6 +2654,17 @@ def jr_update(frames, now):
                 if e["g"] in JR_SESS and e["f"] in JR_INTRA and ts_now >= jr_sess_end(e["g"], e["t0"]) + 3600:
                     e["st"] = "void"; e["t1"] = ts_now; JR_DIRTY.add(day)
                     continue
+                age = ts_now - e["t0"]
+                if age >= (LRN_H + 1) * bar:
+                    # no stats row any more (for example a coin that left the tracked list): close it at the exchange's last price, else void
+                    pxo = jr_orphan_price(e)
+                    if pxo:
+                        Ro = max(-JR_STOP, min(JR_TARGET, e["d"] * (pxo - e["px"]) / e["risk"]))
+                        e.update(st="time", t1=ts_now, px1=pxo, R=round(Ro, 2)); JR_DIRTY.add(day)
+                        continue
+                    if age >= (LRN_H + 3) * bar:
+                        e["st"] = "void"; e["t1"] = ts_now; JR_DIRTY.add(day)
+                        continue
                 if ts_now - e["t0"] > JR_VOID * LRN_H * bar:
                     e["st"] = "void"; e["t1"] = ts_now; JR_DIRTY.add(day)
                 continue
