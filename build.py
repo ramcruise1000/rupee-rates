@@ -4628,11 +4628,6 @@ def gn_spot_line():
         return ""
 
 
-def wkend_ist(now):
-    """Saturday or Sunday in India: no live price stamp then, the panel shows last-close figures only."""
-    return (now + IST).weekday() >= 5
-
-
 def nf_inner(d, now):
     """During Indian market hours the panel shows the near-month Nifty futures; GIFT Nifty takes over after the close."""
     nf = d["nf"]
@@ -4648,8 +4643,7 @@ def nf_inner(d, now):
     h += ('<p class="mut" style="font-size:.8rem" hidden>Checked ' + hm(d.get("chk") or nf["t"]) + " IST" + (f' by {esc(d["by"])}' if d.get("by") else "") +
           (f'. The price last changed at {hm(nf["chg_t"])} IST' if nf.get("chg_t") else "") + ". " + esc(" | ".join(nf.get("tries") or [])) + "</p>")
     ft = nf.get("ft") or nf["t"]
-    if not wkend_ist(now):
-        h += f'<p class="mut" data-ft="{int(ft)}">Price as of {hm(ft)} IST.</p><p class="down gstale" data-ft="{int(ft)}" hidden></p>'
+    h += f'<p class="mut" data-ft="{int(ft)}">Price as of {hm(ft)} IST.</p><p class="down gstale" data-ft="{int(ft)}" hidden></p>'
     h += gn_spot_line()
     if d.get("last"):
         g_ = d["last"]
@@ -4729,7 +4723,7 @@ def gift_inner(d, now):
               (f'. The price last changed at {hm(d["chg_t"])} IST (it stays the same when few trades happen)' if d.get("chg_t") else "") + ". "
               + esc(" | ".join(d.get("tries") or [])) + "</p>")
     ft = (d.get("raw") or {}).get("_ft")
-    if ft and not wkend_ist(now):
+    if ft:
         fa = int(now.timestamp()) - int(ft)
         h += f'<p class="mut" data-ft="{int(ft)}">Price as of {(datetime.fromtimestamp(ft, timezone.utc) + IST).strftime("%H:%M")} IST.</p>'
         h += f'<p class="down gstale" data-ft="{int(ft)}" data-lim="{20 if infl else 60}" hidden></p>'
