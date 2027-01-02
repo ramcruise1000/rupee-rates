@@ -2594,6 +2594,8 @@ def jr_intra_ok(g, f, t0, now):
     if g not in JR_SESS or f not in JR_INTRA or FIX:
         return True
     _, op, cut, _ = JR_SESS[g]
+    if now.timestamp() - t0 > (2400 if f == "15m" else 5400):
+        return False         # the stock's bars were not refreshed recently (the rest of the Nifty 500 is refreshed in turns): no signal on an old price
     n, o = jr_loc(g, int(now.timestamp())), jr_loc(g, t0)
     return o.date() == n.date() and op <= (n.hour, n.minute) < cut and (o.hour, o.minute) < cut
 
@@ -3280,6 +3282,97 @@ def lrn_board(f):
             f'<h4>What the study found</h4><ul>{auto}</ul></details>')
 
 
+UNI_PATH = os.path.join(DATA, "india_universe.json")
+UNI_N500 = ("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv",
+            "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv")
+UNI_LOTS = ("https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv",)
+UNI_NOT_STOCKS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50"}
+_UNI = {"d": None}
+
+
+def uni_parse_n500(text):
+    import csv, io
+    rd = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    hdr = {(h or "").strip().lower(): h for h in (rd.fieldnames or [])}
+    cs, cn, ck = hdr.get("symbol"), hdr.get("company name"), hdr.get("series")
+    if not cs:
+        raise RuntimeError("unexpected columns: " + ", ".join(list(hdr)[:8]))
+    out = []
+    for r in rd:
+        sym = (r.get(cs) or "").strip().upper()
+        if not sym or (ck and (r.get(ck) or "EQ").strip().upper() not in ("EQ", "BE", "")):
+            continue
+        out.append([sym, ((r.get(cn) or sym) if cn else sym).strip()])
+    return out
+
+
+def uni_parse_lots(text):
+    import csv, io
+    out = []
+    for row in csv.reader(io.StringIO(text.lstrip("\ufeff"))):
+        if len(row) < 3:
+            continue
+        sym = row[1].strip().upper()
+        lot = row[2].strip().replace(",", "")
+        if sym and sym != "SYMBOL" and lot.isdigit() and sym not in UNI_NOT_STOCKS:
+            out.append(sym)
+    return out
+
+
+def uni_refresh():
+    """The Indian stock universe: every Nifty 500 stock and every stock that has futures and options (NSE lists), saved in data/.
+    Checked at most every 3 days; when a list cannot be downloaded the last saved one (or the built-in list) is kept."""
+    old = {}
+    try:
+        old = json.load(open(UNI_PATH, encoding="utf-8"))
+    except Exception:
+        pass
+    today = (datetime.now(timezone.utc) + IST).date()
+    try:
+        if old.get("asof") and (today - date.fromisoformat(old["asof"])).days < 3 and old.get("n500") and old.get("fno"):
+            _UNI["d"] = None
+            return
+    except Exception:
+        pass
+    new = {"asof": today.isoformat(), "n500": old.get("n500", []), "fno": old.get("fno", []), "err": []}
+    for key, urls, fn in (("n500", UNI_N500, uni_parse_n500), ("fno", UNI_LOTS, uni_parse_lots)):
+        for u in urls:
+            try:
+                got = fn(fo_download(u))
+                if len(got) >= (100 if key == "n500" else 60):
+                    new[key] = got
+                    break
+                new["err"].append(f"{key}: only {len(got)} rows")
+            except Exception as e:
+                new["err"].append(f"{key}: {str(e)[:60]}")
+    if not (new["n500"] and new["fno"]):
+        new["asof"] = old.get("asof", "")       # try again on the next run
+    os.makedirs(DATA, exist_ok=True)
+    with open(UNI_PATH, "w", encoding="utf-8") as f:
+        json.dump(new, f, separators=(",", ":"))
+    _UNI["d"] = None
+    print(f"[universe] Nifty 500: {len(new['n500'])}, F&O stocks: {len(new['fno'])}" + (" | " + "; ".join(new["err"]) if new["err"] else ""), file=sys.stderr)
+
+
+def uni_get():
+    if _UNI["d"] is not None:
+        return _UNI["d"]
+    d = {}
+    try:
+        if FIX:
+            p1, p2 = os.path.join(FIX, "ind_nifty500list.csv"), os.path.join(FIX, "fo_mktlots.csv")
+            if os.path.exists(p1):
+                d["n500"] = uni_parse_n500(open(p1, encoding="utf-8").read())
+            if os.path.exists(p2):
+                d["fno"] = uni_parse_lots(open(p2, encoding="utf-8").read())
+        elif os.path.exists(UNI_PATH):
+            d = json.load(open(UNI_PATH, encoding="utf-8"))
+    except Exception as e:
+        print("[universe] could not read:", e, file=sys.stderr)
+    _UNI["d"] = d
+    return d
+
+
 def mv_assets(markets):
     cfg = mvc()
     out = []
@@ -3289,6 +3382,16 @@ def mv_assets(markets):
             continue
         seen.add(s)
         out.append({"key": s, "name": nm, "sym": s, "g": "India", "cur": "\u20b9", "kind": "ohlc", "ysym": s if "." in s else s + ".NS", "mkt": "india", "fo": True})
+    if cfg.get("india_universe", True):
+        u = uni_get()
+        fno = set(u.get("fno") or [])
+        names = {x[0]: x[1] for x in (u.get("n500") or [])}
+        for s in sorted(fno | set(names)):
+            if s in seen:
+                continue
+            seen.add(s)
+            out.append({"key": s, "name": names.get(s, s), "sym": s, "g": "India", "cur": "\u20b9", "kind": "ohlc", "ysym": s + ".NS", "mkt": "india",
+                        "fo": s in fno, "t2": s not in fno})
     if cfg.get("india_fno", True):
         for s, nm in FNO_INDEX:
             out.append({"key": s, "name": nm, "sym": s, "g": "India", "cur": "", "kind": "series", "ysym": s, "slug": None, "mkt": "india", "fo": True})
@@ -3447,14 +3550,23 @@ def collect_movers(markets):
     load_calibration()
     load_eventstudy()
     hl_universe(refresh=True)
+    if not FIX:
+        uni_refresh()
     mv_load()
     lrn_load()
     now = datetime.now(timezone.utc)
     assets = mv_assets(markets)
     miss = 0
+    t_rest = time.time()
+    skipped = 0
     for a in assets:
+        if a.get("t2") and time.time() - t_rest > float(mvc().get("india_rest_minutes", 25)) * 60 and a["key"] in ROWS["1d"]:
+            skipped += 1        # out of time for the rest of the Nifty 500: the live runs keep these rows fresh, a few at a time
+            continue
         if not mv_refresh(a, markets, "all", now):
             miss += 1
+    if skipped:
+        print(f"[movers] {skipped} Nifty 500 stocks kept their saved rows (time budget reached)", file=sys.stderr)
     MV["intra"] = MV["daily"] = mv_stamp(now)
     live_keys = {a["key"] for a in assets}
     for f in ROWS:   # drop assets no longer configured, and rows older than 5 days
@@ -3485,7 +3597,16 @@ def run_live_movers(now):
         return
     markets = {}
     got = 0
-    for a in mv_assets(markets):
+    assets = mv_assets(markets)
+    rest = [a for a in assets if a.get("t2")]
+    per = max(1, int(mvc().get("india_rest_batch", 60)))
+    nb = max(1, -(-len(rest) // per))
+    tt = now + IST
+    slot = ((tt.hour * 60 + tt.minute) // 15) % nb        # the other Nifty 500 stocks are refreshed in turns, a batch per run
+    mine = {a["key"] for a in rest[slot * per:(slot + 1) * per]}
+    for a in assets:
+        if a.get("t2") and a["key"] not in mine:
+            continue
         if mv_is_open(a, now) and mv_refresh(a, markets, "intra", now):
             got += 1
     try:
